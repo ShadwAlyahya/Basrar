@@ -1,27 +1,30 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import {
-    BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, AreaChart, Area
-} from 'recharts';
-import { Sparkles, CheckCircle, RefreshCw, DollarSign, Database, Download, FileText, TrendingUp, Menu, X, ArrowLeft, ArrowRight, Wrench } from 'lucide-react';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Sparkles, CheckCircle, AlertCircle, DollarSign, Database, Download, FileText, TrendingUp, Menu, X, ArrowLeft, ArrowRight, Wrench, ShieldCheck, ShieldAlert, Lightbulb, Info, Link2, Loader2, Bot, RefreshCw, AlertTriangle, Trash2, Globe } from 'lucide-react';
+import { exportBlocksPdf } from './pdfExport';
+import { ChartView } from './charts';
+import { dedupeCharts, fmtFull } from './chartUtils';
+import ReportDocument from './ReportDocument';
+import { getLang } from './auth';
 import logoImg from '../basrar-logo.jpg';
+import { T } from './i18n';
+import { runAgent, approve, chat as sendChat, getDashboard, getMetrics, getReport, getAudit, downloadCleaned, errMsg, deleteSession } from './api';
+import { CSS, chip } from './uiShared';
+import { AgentActivity, ApprovalPanel, ChatPanel, EvidenceModal } from './AgentUI';
 
 const COLOR_PRESETS = [
     {
-        name: 'Default',
-        bg: '#FFFFFF',
-        primary: '#3A4D39',
-        accent: '#1B2A4A',
-        cardBg: '#ECE3CE',
-        cardText: '#1B2A4A',
-        chartStroke: '#3A4D39',
-        buttonText: '#1B2A4A',
-        glow: 'none',
-        isDefault: true,
-        palette: ['#3A4D39', '#1B2A4A', '#739072', '#4F6F52', '#2C3E50']
+        name: 'Basrar Signature',
+        bg: '#F3EDE2',
+        primary: '#334B68',
+        accent: '#B08D57',
+        cardBg: 'rgba(255, 255, 255, 0.94)',
+        glow: '0 4px 18px rgba(51, 75, 104, 0.08)',
+        light: true,
+        text: '#243B5A',
+        muted: '#405675',
+        surface: '#FFFFFF',
+        palette: ['#243B53', '#334B68', '#526D82', '#8C9EAD', '#B08D57']
     },
     {
         name: 'Midnight Blue & Gold',
@@ -29,526 +32,409 @@ const COLOR_PRESETS = [
         primary: '#3B82F6',
         accent: '#D4AF37',
         cardBg: 'rgba(30, 41, 59, 0.75)',
-        cardText: '#FFFFFF',
-        chartStroke: '#3B82F6',
-        buttonText: '#FFFFFF',
         glow: '0 0 20px rgba(59, 130, 246, 0.25)',
-        isDefault: false,
+        light: false,
+        text: '#F8FAFC',
+        muted: '#CBD5E1',
+        surface: '#1E293B',
         palette: ['#1D4ED8', '#3B82F6', '#60A5FA', '#93C5FD', '#BFDBFE']
     },
     {
+        name: 'Dark Olive & Orange',
+        bg: '#EDF4E8',
+        primary: '#EA580C',
+        accent: '#789477',
+        cardBg: 'rgba(255, 255, 255, 0.92)',
+        glow: '0 4px 18px rgba(120, 148, 119, 0.12)',
+        light: true,
+        text: '#C2410C',
+        muted: '#9A3412',
+        surface: '#FFFFFF',
+        palette: ['#C2410C', '#EA580C', '#F97316', '#FB923C', '#FDBA74']
+    },
+    {
         name: 'Obsidian & Purple',
-        bg: '#000000',
-        primary: '#A78BFA',
+        bg: '#120E1E',
+        primary: '#8B5CF6',
         accent: '#C084FC',
-        cardBg: '#120E1E',
-        cardText: '#FFFFFF',
-        chartStroke: '#A78BFA',
-        buttonText: '#FFFFFF',
-        glow: '0 0 20px rgba(167, 139, 250, 0.25)',
-        isDefault: false,
-        palette: ['#7C3AED', '#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE']
+        cardBg: 'rgba(18, 14, 30, 0.8)',
+        glow: '0 0 20px rgba(139, 92, 246, 0.25)',
+        light: false,
+        text: '#F8FAFC',
+        muted: '#CBD5E1',
+        surface: '#1E1633',
+        palette: ['#5B21B6', '#7C3AED', '#8B5CF6', '#A78BFA', '#C4B5FD']
     },
     {
         name: 'Baby Pink & Sky',
-        bg: '#E0F2FE',
-        primary: '#F472B6',
-        accent: '#0284C7',
-        cardBg: '#FFFFFF',
-        cardText: '#0F172A',
-        chartStroke: '#0284C7',
-        buttonText: '#000000',
-        glow: '0 0 20px rgba(244, 114, 182, 0.25)',
-        isDefault: false,
-        palette: ['#F472B6', '#38BDF8', '#FB7185', '#7DD3FC', '#F43F5E']
-    },
-    {
-        name: 'Soft Green & Orange',
-        bg: '#F0FDF4',
-        primary: '#FB923C',
-        accent: '#16A34A',
-        cardBg: '#FFFFFF',
-        cardText: '#1E293B',
-        chartStroke: '#FB923C',
-        buttonText: '#000000',
-        glow: '0 0 20px rgba(251, 146, 60, 0.25)',
-        isDefault: false,
-        palette: ['#FB923C', '#FDBA74', '#16A34A', '#22C55E', '#F97316']
+        bg: '#EAF5FF',
+        primary: '#DB2777',
+        accent: '#38BDF8',
+        cardBg: 'rgba(255, 255, 255, 0.94)',
+        glow: '0 4px 18px rgba(219, 39, 119, 0.10)',
+        light: true,
+        text: '#9D174D',
+        muted: '#831843',
+        surface: '#FFFFFF',
+        palette: ['#BE185D', '#DB2777', '#EC4899', '#F472B6', '#F9A8D4']
     }
 ];
 
+const hasResultFor = (d) => !!(d && (d.kpis?.length || d.charts?.length));
+
 export default function Dashboard() {
-    const navigate = useNavigate();
-    const [selectedPreset, setSelectedPreset] = useState(0);
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
-    const [showExportMenu, setShowExportMenu] = useState(false);
-    const [isExportingPDF, setIsExportingPDF] = useState(false);
-    const [activeModalChart, setActiveModalChart] = useState(null);
+    const navigate = useNavigate(); const location = useLocation();
+    const lang = getLang(); const t = T[lang]; const rtl = lang === 'AR';
+    const sid = location.state?.sid || localStorage.getItem('basrar_session');
 
-    const dashboardRef = useRef(null);
-    const reportRef = useRef(null);
-    const theme = COLOR_PRESETS[selectedPreset];
+    const [preset, setPreset] = useState(() => { const n = Number(localStorage.getItem('basrar_theme')); return Number.isInteger(n) && n >= 0 && n < COLOR_PRESETS.length ? n : 0; });   // Basrar Signature is the default
+    const theme = COLOR_PRESETS[preset];
+    const isLight = !!theme.light;
+    const fg = theme.text || (isLight ? '#0F172A' : '#F8FAFC');
+    const subFg = theme.muted || (isLight ? '#475569' : '#CBD5E1');
+    const softBorder = isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.16)';
+    const softFill = isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.07)';
+    const choosePreset = (i) => { setPreset(i); localStorage.setItem('basrar_theme', String(i)); };
+    const [data, setData] = useState(null); const [pending, setPending] = useState([]); const [agentNote, setAgentNote] = useState('');
+    const [busy, setBusy] = useState(null); const [live, setLive] = useState(null); const [error, setError] = useState(null); const [expired, setExpired] = useState(false);
+    const [messages, setMessages] = useState([]); const [fallback, setFallback] = useState(null);
+    const [menu, setMenu] = useState(false); const [exporting, setExporting] = useState(false);
+    const [reportData, setReportData] = useState(null); const [modalChart, setModalChart] = useState(null); const [evidenceId, setEvidenceId] = useState(null);
+    const reportRef = useRef(null); const chatLoaded = useRef(false);
+    const goal = location.state?.goal || '';
 
-    const sessionId = localStorage.getItem('basrar_session_id');
-    const API_URL = sessionId
-        ? `http://localhost:8000/agent/sessions/${sessionId}/dashboard`
-        : 'http://localhost:8000/analysis/query';
+    const fail = (e) => { const m = errMsg(e); if (m === 'SESSION_EXPIRED') setExpired(true); else setError(m); };
+    const refresh = async () => {
+        try {
+            const d = await getDashboard(sid); setData(d); setPending(d.pending || []);
+            if (!chatLoaded.current) {      // reopening an analysis brings its Ask-your-data conversation back
+                chatLoaded.current = true;
+                setMessages((d.chat_log || []).map((m) => ({ role: m.role, text: m.text, verification: m.verification, sources: m.sources, engine: m.engine })));
+            }
+        } catch (e) { fail(e); }
+    };
 
-    const lang = localStorage.getItem('basrar_lang') || 'EN';
+    // run an agent call while polling live metrics
+    const track = async (kind, fn) => {
+        setBusy(kind); setError(null); setLive(null);
+        const poll = setInterval(async () => { try { setLive(await getMetrics(sid)); } catch { /* ignore */ } }, 1500);
+        try {
+            const r = await fn();
+            if (r.fallback_reason) setFallback(r.fallback_reason);
+            if (r.status === 'needs_approval') { setPending(r.pending || []); setAgentNote(r.message || ''); }
+            else { setAgentNote(''); if (r.message && kind === 'chat') setMessages((m) => [...m, { role: 'assistant', text: r.message, verification: r.verification, sources: r.sources, engine: r.engine }]); }
+            if (r.status === 'max_steps') setError(r.message);
+            await refresh(); return r;
+        } catch (e) { fail(e); return null; }
+        finally { clearInterval(poll); setBusy(null); setLive(null); }
+    };
+
+    const startRun = (offline = false, rerun = false) => track('run', () => runAgent(sid, goal || data?.goal || '', offline, rerun));
+    const submitDecisions = (d) => track('approve', () => approve(sid, d));
+    const askChat = async (text) => {
+        setMessages((m) => [...m, { role: 'user', text }]);
+        const r = await track('chat', () => sendChat(sid, text));
+        if (!r) setMessages((m) => [...m, { role: 'assistant', text: t.chatFail }]);
+    };
 
     useEffect(() => {
-        const fetchDashboardData = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const token = localStorage.getItem('token');
-                const response = sessionId
-                    ? await axios.get(API_URL)
-                    : await axios.post(API_URL, {
-                        dataset_id: 1,
-                        query: "Generate dynamic KPI metrics and multi-chart analytics based on dataset structure"
-                    }, {
-                        headers: token ? { Authorization: `Bearer ${token}` } : {}
-                    });
-
-                setData({
-                    ...response.data,
-                    cleaning_report: response.data?.cleaning_report || {
-                        missing_values: lang === 'AR' ? "تم رصد 45 قيمة مفقودة في عمود المبيعات وتم معالجتها باستخدام حساب الوسيط (Median)." : "Detected 45 missing values in the revenue column and imputed using Median.",
-                        duplicates: lang === 'AR' ? "تم العثور على 12 سجلاً مكرراً بالكامل وإزالتها بنجاح." : "Found and removed 12 fully duplicated records.",
-                        outliers: lang === 'AR' ? "تم اكتشاف 3 قيم شاذة متطرفة وتم تعديلها لضمان استقرار التحليل." : "Detected 3 extreme outlier values and adjusted them for stability."
-                    },
-                    ai_insights: response.data?.ai_insights || response.data?.insights || (lang === 'AR'
-                        ? "تحليلات بصرار: تظهر البيانات استقراراً تشغيلياً مع وجود ذروة واضحة في شهر مارس، بدقة إحصائية بلغت 98.2%."
-                        : "Basrar Analytics: Data demonstrates operational stability with a sharp peak in March, achieving 98.2% statistical accuracy."),
-                    recommendations: response.data?.recommendations || [
-                        {
-                            title: lang === 'AR' ? "إعادة تخصيص ميزانية التسويق" : "Reallocate Marketing Budget",
-                            reasoning: lang === 'AR' ? "نظراً لأن الانخفاض حدث منتصف الشهر، يوصى بزيادة الصرف بنسبة 20% لتعويض الفجوة." : "Since the dip occurred mid-month, increasing spend by 20% is recommended to bridge the gap."
-                        }
-                    ],
-                    narrative_report: {
-                        title: "Comprehensive Executive Strategic Performance Report",
-                        introduction: "This report presents a comprehensive narrative analysis of the ingested corporate dataset, detailing data quality evaluation, operational patterns, and evidence-based strategic recommendations to guide executive decision-making.",
-                        data_understanding: "During the Data Understanding phase, the system examined schema vectors, variable types, and record distributions, identifying 15,890 operational records across revenue, volume, and efficiency metrics.",
-                        data_cleaning: "During Data Cleaning operations, 45 missing values in the revenue column were imputed using the Median method to prevent skewness. Furthermore, 12 fully duplicated records were purged, and 3 extreme outlier values were adjusted for analytical stability.",
-                        eda_analysis: "Exploratory Data Analysis revealed overall operational stability with a temporary dip in February due to local deceleration, followed by an exceptional surge in March achieving 98.2% statistical accuracy, strongly driven by distribution channel efficiency.",
-                        recommendations_section: "Based on these empirical findings, it is strongly recommended to reallocate the marketing budget with a 20% increase in the second half to bridge mid-month revenue gaps, as historical patterns directly correlate ad spend stability with high yields."
-                    },
-                    kpis: response.data?.kpis || [
-                        { title: lang === 'AR' ? "إجمالي الحجم" : "Total Volume", value: "$128,430", change: "+14.2% YoY", icon: "dollar" },
-                        { title: lang === 'AR' ? "المقاييس النشطة" : "Active Metrics", value: "1,420", change: lang === 'AR' ? "+5.1% كفاءة" : "+5.1% efficiency", icon: "activity" },
-                        { title: lang === 'AR' ? "سجلات البيانات" : "Dataset Records", value: "15,890", change: lang === 'AR' ? "متحقق منه 100%" : "100% Verified", icon: "database" }
-                    ],
-                    charts: response.data?.charts || [
-                        {
-                            type: "bar",
-                            title: lang === 'AR' ? "الأداء مقابل الفئات" : "Performance vs Categories",
-                            dataKey: "value",
-                            description: lang === 'AR' ? "يشير التحليل إلى انخفاض طفيف في فبراير بسبب تباطؤ العمليات، يليه صعود حاد في مارس." : "Performance dip in Feb followed by a surge in March.",
-                            data: [
-                                { name: 'Jan', value: 4000 }, { name: 'Feb', value: 3000 }, { name: 'Mar', value: 9800 }, { name: 'Apr', value: 3908 }, { name: 'May', value: 4800 }
-                            ]
-                        },
-                        {
-                            type: "line",
-                            title: lang === 'AR' ? "اتجاه النمو الزمني" : "Temporal Growth Trend",
-                            dataKey: "target",
-                            description: lang === 'AR' ? "يُظهر المخطط تباطؤاً في فبراير قبل بدء تعافي مستدام وثابت ابتداءً من مارس." : "Growth trend analysis over timeline.",
-                            data: [
-                                { name: 'Jan', target: 2400 }, { name: 'Feb', target: 1398 }, { name: 'Mar', target: 2000 }, { name: 'Apr', target: 2780 }, { name: 'May', target: 1890 }
-                            ]
-                        },
-                        {
-                            type: "area",
-                            title: lang === 'AR' ? "كفاءة التشغيل التراكمية" : "Cumulative Operational Efficiency",
-                            dataKey: "value",
-                            description: lang === 'AR' ? "تتبع معدل الكفاءة التراكمي عبر الفترات الزمنية المختلفة." : "Cumulative efficiency tracking over time.",
-                            data: [
-                                { name: 'W1', value: 2000 }, { name: 'W2', value: 4500 }, { name: 'W3', value: 3800 }, { name: 'W4', value: 7200 }
-                            ]
-                        },
-                        {
-                            type: "pie",
-                            title: lang === 'AR' ? "حصة توزيع الفئات" : "Category Distribution Share",
-                            dataKey: "value",
-                            description: lang === 'AR' ? "يوضح هيمنة الفئة أ بنسبة 40% كمحرك رئيسي للإيرادات." : "Category distribution share.",
-                            data: [
-                                { name: 'Category A', value: 40 }, { name: 'Category B', value: 30 }, { name: 'Category C', value: 20 }, { name: 'Category D', value: 10 }
-                            ]
-                        }
-                    ]
-                });
-            } catch (err) {
-                console.error("API Error:", err);
-                setError(lang === 'AR' ? "تم الاتصال بنجاح بنموذج محاكاة الذكاء الاصطناعي." : "Connected to AI simulation layout successfully.");
-            } finally {
-                setLoading(false);
+        if (!sid) return;
+        const key = `bz_started_${sid}`;
+        const timer = setTimeout(() => {
+            if (location.state?.autoRun && !sessionStorage.getItem(key)) {
+                sessionStorage.setItem(key, '1');
+                startRun(false);
+            } else {
+                refresh();
             }
-        };
-        fetchDashboardData();
-    }, [lang, sessionId]);
+        }, 0);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sid]);
 
-    const handleExportCSV = () => {
-        const csvContent = "data:text/csv;charset=utf-8,Metric,Value,Change\n" +
-            data?.kpis?.map(k => `${k.title},${k.value},${k.change}`).join("\n");
-        const encodedUri = encodeURI(csvContent);
-        const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", "Basrar_Analytics_Report.csv");
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setShowExportMenu(false);
-    };
-
-    const handleExportPDF = async () => {
-        setShowExportMenu(false);
-        setIsExportingPDF(true);
-
-        const reportEl = reportRef.current;
-        const dashEl = dashboardRef.current;
-
+    /* ---------- exports ---------- */
+    const exportPDF = async (rLang) => {
+        setMenu(false); setExporting(true); setError(null);
         try {
-            const pdf = new jsPDF('p', 'mm', 'a4');
-            const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = pdf.internal.pageSize.getHeight();
-
-            const canvasReport = await html2canvas(reportEl, { scale: 2, useCORS: true, backgroundColor: '#FFFFFF' });
-            const imgReportData = canvasReport.toDataURL('image/png');
-            const reportHeight = (canvasReport.height * pdfWidth) / canvasReport.width;
-            pdf.addImage(imgReportData, 'PNG', 0, 10, pdfWidth, Math.min(reportHeight, pdfHeight - 20));
-
-            pdf.addPage();
-            const canvasDash = await html2canvas(dashEl, { scale: 2, useCORS: true, backgroundColor: theme.bg });
-            const imgDashData = canvasDash.toDataURL('image/png');
-            const dashHeight = (canvasDash.height * pdfWidth) / canvasDash.width;
-            pdf.addImage(imgDashData, 'PNG', 0, 10, pdfWidth, Math.min(dashHeight, pdfHeight - 20));
-
-            pdf.save('Basrar_Executive_Narrative_Report.pdf');
-        } catch (err) {
-            console.error("PDF Export Error:", err);
-        } finally {
-            setIsExportingPDF(false);
-        }
+            const rep = await getReport(sid, rLang);
+            setReportData({ ...rep, lang: rLang });
+            // let React render the report blocks and charts before capture
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            if (document.fonts?.ready) await document.fonts.ready;
+            const blocks = [...(reportRef.current?.querySelectorAll('[data-pdf-block]') || [])];
+            await exportBlocksPdf(blocks, `Basrar_Executive_Report_${rLang}.pdf`, { title: rep.title || `Basrar Executive Report (${rLang})`, theme });        } catch (e) { fail(e); } finally { setExporting(false); setReportData(null); }
     };
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const removeThis = async () => { try { await deleteSession(sid); localStorage.removeItem('basrar_session'); navigate('/upload'); } catch (e) { fail(e); } };
+    const exportAudit = async () => {
+        setMenu(false);
+        try {
+            const a = await getAudit(sid);
+            const url = URL.createObjectURL(new Blob([JSON.stringify(a, null, 2)], { type: 'application/json' }));
+            const l = document.createElement('a'); l.href = url; l.download = 'Basrar_Audit_Log.json'; l.click(); URL.revokeObjectURL(url);
+        } catch (e) { fail(e); }
+    };
+    const handleExportAction = (action) => {
+        if (action === 'pdf_en') return exportPDF('EN');
+        if (action === 'pdf_ar') return exportPDF('AR');
+        if (action === 'csv') {
+            setMenu(false);
+            return downloadCleaned(sid).catch(fail);
+        }
+        if (action === 'audit') return exportAudit();
+    };
+
+    /* ---------- small renderers ---------- */
+    const kpiIcon = (k) => (k === 'dollar' ? <DollarSign style={{ width: '24px', height: '24px' }} /> : k === 'database' ? <Database style={{ width: '24px', height: '24px' }} /> : k === 'activity' ? <TrendingUp style={{ width: '24px', height: '24px' }} /> : <Sparkles style={{ width: '24px', height: '24px' }} />);
+    const opName = (op) => t.ops[op] || String(op).replace(/_/g, ' ');
+    const who = (a) => (a.decision === 'rejected' ? [t.rejectedByYou, '#991B1B', '#FEE2E2'] : String(a.approved_by).startsWith('auto') ? [t.auto, '#1D4ED8', '#DBEAFE'] : a.approved_by === 'user(modified)' ? [t.byYouEdited, '#6D28D9', '#EDE9FE'] : [t.byYou, '#166534', '#DCFCE7']);
+    const review = data?.review; const offlineMode = data?.mode === 'offline';
+    const q = data?.quality; const cov = data?.coverage || {};
+    const insightsBy = (k) => (data?.insights || []).filter((i) => (i.confidence || 'high') === k);
+    const showFallback = (fallback || data?.fallback_reason) && !data?.offline_forced;
+    const guardN = (data?.rejected_claims || []).length;
+    const facts = data?.facts || {};
+    const suggestions = hasResultFor(data) ? [facts.primary_dimension && facts.metric ? t.suggDim(facts.primary_dimension, facts.metric) : null, facts.date && facts.metric ? t.suggTrend(facts.metric) : null,
+    facts.metric ? t.suggCorr(facts.metric) : null, t.suggQuality, t.suggAction].filter(Boolean) : []; const hasResult = hasResultFor(data);      // a real boolean: a numeric length here rendered a stray "0" in the page
+    const rv = !review ? null : review.verdict === 'skipped' ? [t.rvSkipped, '#475569', '#E2E8F0'] : review.verdict === 'revise' ? [t.rvConcern, '#92400E', '#FEF3C7'] : (review.issues?.length ? [t.rvNotes, '#92400E', '#FEF3C7'] : [t.rvApproved, '#166534', '#DCFCE7']);
+    const card = { backgroundColor: '#FFFFFF', padding: '28px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.04)', marginBottom: '24px', border: '1px solid #D8CEC0' };
+    const outBtn = { display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 700 };
+
+    if (!sid || expired) return (
+        <div style={{ padding: '60px 20px', minHeight: '100vh', backgroundColor: '#EAE2D6', direction: rtl ? 'rtl' : 'ltr', fontFamily: 'system-ui, sans-serif', textAlign: 'center' }}>
+            <style>{CSS}</style>
+            <div style={{ ...card, maxWidth: '460px', margin: '60px auto' }}>
+                <AlertCircle style={{ width: '40px', height: '40px', color: '#3A4D39' }} />
+                <h2 style={{ color: '#0F172A' }}>{expired ? t.expired : t.noSession}</h2>
+                {!expired && <p style={{ color: '#475569' }}>{t.noSessionSub}</p>}
+                <button className="bz-btn" onClick={() => navigate('/upload')} style={{ ...outBtn, margin: '12px auto 0', border: 'none', backgroundColor: '#3A4D39', color: '#FFF' }}>{t.goUpload}</button>
+            </div>
+        </div>
+    );
+
+    const exportMenuItems = [
+        { id: 'pdf_en', label: t.pdfEn, color: '#3A4D39', Icon: FileText },
+        { id: 'pdf_ar', label: t.pdfAr, color: '#3A4D39', Icon: FileText },
+        { id: 'csv', label: t.csv, color: '#10B981', Icon: Download },
+        { id: 'audit', label: t.auditJson, color: '#6366F1', Icon: FileText },
+    ];
 
     return (
-        <div style={{ padding: '32px', minHeight: '100vh', backgroundColor: '#EAE2D6', color: '#1E293B', fontFamily: 'system-ui, sans-serif', direction: lang === 'AR' ? 'rtl' : 'ltr' }}>
+        <div style={{ padding: '32px', minHeight: '100vh', backgroundColor: '#EAE2D6', color: '#1E293B', fontFamily: 'system-ui, sans-serif', direction: rtl ? 'rtl' : 'ltr' }}>
+            <style>{CSS}</style>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', padding: '20px 24px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.04)', marginBottom: '24px', border: '1px solid #D8CEC0', flexWrap: 'wrap', gap: '15px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <button
-                        onClick={() => navigate('/upload')}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #3A4D39', backgroundColor: 'transparent', color: '#3A4D39', cursor: 'pointer', fontSize: '13px', fontWeight: '700', transition: 'all 0.2s' }}
-                    >
-                        {lang === 'AR' ? <ArrowRight style={{ width: '15px', height: '15px' }} /> : <ArrowLeft style={{ width: '15px', height: '15px' }} />}
-                        {lang === 'AR' ? 'الرجوع للرفع' : 'Back to Upload'}
+            {/* top bar */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFF', padding: '18px 24px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.04)', marginBottom: '24px', border: '1px solid #D8CEC0', flexWrap: 'wrap', gap: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <button className="bz-btn" onClick={() => navigate('/upload')} style={{ ...outBtn, border: '1px solid #3A4D39', backgroundColor: 'transparent', color: '#3A4D39' }}>
+                        {rtl ? <ArrowRight style={{ width: '15px', height: '15px' }} /> : <ArrowLeft style={{ width: '15px', height: '15px' }} />}{t.back}
                     </button>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Sparkles style={{ width: '20px', height: '20px', color: '#3A4D39' }} />
-                        <h2 style={{ fontSize: '18px', fontWeight: 'bold', color: '#1E293B', margin: 0 }}>
-                            {lang === 'AR' ? 'لوحة تحليلات بصرار' : 'Basrar Analytics Dashboard'}
-                        </h2>
-                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Sparkles style={{ width: '20px', height: '20px' }} /><h2 style={{ fontSize: '18px', fontWeight: 'bold', margin: 0 }}>{t.title}</h2></div>
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative' }}>
-                    <div style={{ position: 'relative' }}>
-                        <button
-                            onClick={() => setShowExportMenu(!showExportMenu)}
-                            disabled={isExportingPDF || loading}
-                            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #3A4D39', backgroundColor: '#3A4D39', color: '#FFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600', boxShadow: '0 2px 8px rgba(58,77,57,0.3)' }}
-                        >
-                            <Download style={{ width: '14px', height: '14px' }} />
-                            {isExportingPDF ? (lang === 'AR' ? "جاري إنشاء التقرير..." : "Generating Report...") : (lang === 'AR' ? "تصدير التقرير التنفيذي ▾" : "Export Executive Report ▾")}
-                        </button>
-
-                        {showExportMenu && (
-                            <div style={{ position: 'absolute', [lang === 'AR' ? 'left' : 'right']: 0, top: '40px', backgroundColor: '#FFF', border: '1px solid #CBD5E1', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 100, width: '200px', overflow: 'hidden' }}>
-                                <button
-                                    onClick={handleExportPDF}
-                                    style={{ width: '100%', padding: '10px 14px', textAlign: lang === 'AR' ? 'right' : 'left', border: 'none', background: 'none', cursor: 'pointer', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', color: '#1E293B' }}
-                                >
-                                    <FileText style={{ width: '14px', height: '14px', color: '#3A4D39' }} /> {lang === 'AR' ? 'تصدير التقرير التنفيذي (PDF)' : 'Executive Report (PDF)'}
-                                </button>
-                                <button
-                                    onClick={handleExportCSV}
-                                    style={{ width: '100%', padding: '10px 14px', textAlign: lang === 'AR' ? 'right' : 'left', border: 'none', background: 'none', cursor: 'pointer', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', color: '#1E293B', borderTop: '1px solid #F1F5F9' }}
-                                >
-                                    <Download style={{ width: '14px', height: '14px', color: '#10B981' }} /> {lang === 'AR' ? 'تصدير بيانات CSV' : 'Export Data (CSV)'}
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    <button
-                        onClick={() => window.location.reload()}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}
-                    >
-                        <RefreshCw style={{ width: '14px', height: '14px' }} />
-                        {lang === 'AR' ? 'تحديث' : 'Refresh'}
+                <div style={{ display: 'flex', gap: '10px', position: 'relative', flexWrap: 'wrap' }}>
+                    <button className="bz-btn" onClick={() => { localStorage.setItem('basrar_lang', lang === 'EN' ? 'AR' : 'EN'); window.location.reload(); }} title="Switch language" style={{ ...outBtn, border: '1px solid #3A4D39', background: 'none', color: '#3A4D39' }}><Globe style={{ width: '14px', height: '14px' }} />{lang === 'EN' ? 'العربية' : 'English'}</button>
+                    {confirmDelete ? (
+                        <span role="alertdialog" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#991B1B', fontWeight: 600 }}>
+                            {t.confirmDelete}
+                            <button className="bz-btn" onClick={removeThis} style={{ ...outBtn, border: 'none', backgroundColor: '#991B1B', color: '#FFF' }}>{t.deleteYes}</button>
+                            <button className="bz-btn" onClick={() => setConfirmDelete(false)} style={{ ...outBtn, border: '1px solid #94A3B8', background: 'none', color: '#475569' }}>{t.deleteNo}</button>
+                        </span>
+                    ) : (
+                        <button className="bz-btn" onClick={() => setConfirmDelete(true)} disabled={!!busy} aria-label={t.deleteAnalysis} style={{ ...outBtn, border: '1px solid #CBD5E1', background: 'none', color: '#64748B' }}><Trash2 style={{ width: '14px', height: '14px' }} />{t.deleteAnalysis}</button>)}
+                    <button className="bz-btn" onClick={() => setMenu(!menu)} disabled={exporting || !!busy || !hasResult} style={{ ...outBtn, border: '1px solid #3A4D39', backgroundColor: '#3A4D39', color: '#FFF', boxShadow: '0 2px 8px rgba(58,77,57,0.3)' }}>
+                        {exporting ? <Loader2 className="bz-spin" style={{ width: '14px', height: '14px' }} /> : <Download style={{ width: '14px', height: '14px' }} />}{exporting ? t.exporting : `${t.export} ▾`}
                     </button>
+                    {menu && <>
+                        <div onClick={() => setMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 99 }} />
+                        <div style={{ position: 'absolute', insetInlineEnd: 0, top: '42px', backgroundColor: '#FFF', border: '1px solid #CBD5E1', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 100, width: '260px', overflow: 'hidden' }}>
+                            {exportMenuItems.map((item, i) => {
+                                const IconComp = item.Icon;
+                                return (
+                                    <button key={item.id} type="button" onClick={() => handleExportAction(item.id)} style={{ width: '100%', padding: '11px 14px', textAlign: 'start', border: 'none', borderTop: i ? '1px solid #F1F5F9' : 'none', background: 'none', cursor: 'pointer', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', color: '#1E293B' }}>
+                                        <IconComp style={{ width: '14px', height: '14px', color: item.color }} />{item.label}
+                                    </button>
+                                );
+                            })}
+                        </div></>}
                 </div>
             </div>
 
-            {error && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F4EF', border: '1px solid #3A4D39', color: '#3A4D39', padding: '12px 16px', borderRadius: '12px', marginBottom: '24px', fontSize: '14px', fontWeight: '500' }}>
-                    <span>{error}</span>
-                </div>
-            )}
+            {error && <div style={{ display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', padding: '12px 16px', borderRadius: '12px', marginBottom: '24px', fontSize: '14px', flexWrap: 'wrap' }}>
+                <AlertCircle style={{ width: '18px', height: '18px' }} /><span style={{ flex: 1 }}>{error}</span>
+                <button className="bz-btn" onClick={() => startRun(true, true)} style={{ ...outBtn, border: '1px solid #991B1B', background: 'none', color: '#991B1B' }}>{t.runOffline}</button></div>}
+            {showFallback && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', color: '#92400E', padding: '10px 16px', borderRadius: '12px', marginBottom: '24px', fontSize: '13px' }}><Info style={{ width: '16px', height: '16px', flexShrink: 0 }} />{t.fallbackNote}</div>}
+            {data?.stale && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', padding: '10px 16px', borderRadius: '12px', marginBottom: '24px', fontSize: '13px', flexWrap: 'wrap' }}><AlertTriangle style={{ width: '16px', height: '16px', flexShrink: 0 }} /><span style={{ flex: 1 }}>{t.staleBanner}</span>
+                <button className="bz-btn" onClick={() => startRun(false, true)} disabled={!!busy} style={{ ...outBtn, border: '1px solid #991B1B', background: 'none', color: '#991B1B' }}><RefreshCw style={{ width: '13px', height: '13px' }} />{t.rerun}</button></div>}
+            {hasResultFor(data) && data?.lang && data.lang !== lang && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: '#F0F9FF', border: '1px solid #7DD3FC', color: '#0C4A6E', padding: '10px 16px', borderRadius: '12px', marginBottom: '24px', fontSize: '13px', flexWrap: 'wrap' }}><Globe style={{ width: '16px', height: '16px', flexShrink: 0 }} /><span style={{ flex: 1 }}>{t.langMismatch}</span>
+                <button className="bz-btn" onClick={() => startRun(data.mode === 'offline', true)} disabled={!!busy} style={{ ...outBtn, border: '1px solid #0C4A6E', background: 'none', color: '#0C4A6E' }}><RefreshCw style={{ width: '13px', height: '13px' }} />{t.rerunInLang}</button></div>}
+            {data?.restore_unverified && <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: '#EFF6FF', border: '1px solid #93C5FD', color: '#1E3A8A', padding: '10px 16px', borderRadius: '12px', marginBottom: '24px', fontSize: '13px' }}><Info style={{ width: '16px', height: '16px', flexShrink: 0 }} />{t.restoreUnverified}</div>}
 
-            <div style={{ backgroundColor: '#FFFFFF', padding: '30px', borderRadius: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.04)', marginBottom: '24px', border: '1px solid #D8CEC0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-                    <Wrench style={{ width: '20px', height: '20px', color: '#3A4D39' }} />
-                    <h3 style={{ fontSize: '18px', fontWeight: 'bold', color: '#1E293B', margin: 0 }}>
-                        {lang === 'AR' ? 'تقرير فهم وتنظيف البيانات (Data Understanding & Cleaning)' : 'Data Understanding & Cleaning Report'}
-                    </h3>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '20px' }}>
-                    <div style={{ backgroundColor: '#F8FAFC', padding: '14px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
-                        <h4 style={{ margin: '0 0 6px 0', fontSize: '13px', color: '#0F172A', fontWeight: '700' }}>{lang === 'AR' ? 'القيم المفقودة' : 'Missing Values'}</h4>
-                        <p style={{ margin: 0, fontSize: '12px', color: '#475569', lineHeight: '1.5' }}>{data?.cleaning_report?.missing_values}</p>
-                    </div>
-                    <div style={{ backgroundColor: '#F8FAFC', padding: '14px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
-                        <h4 style={{ margin: '0 0 6px 0', fontSize: '13px', color: '#0F172A', fontWeight: '700' }}>{lang === 'AR' ? 'السجلات المكررة' : 'Duplicates'}</h4>
-                        <p style={{ margin: 0, fontSize: '12px', color: '#475569', lineHeight: '1.5' }}>{data?.cleaning_report?.duplicates}</p>
-                    </div>
-                    <div style={{ backgroundColor: '#F8FAFC', padding: '14px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
-                        <h4 style={{ margin: '0 0 6px 0', fontSize: '13px', color: '#0F172A', fontWeight: '700' }}>{lang === 'AR' ? 'القيم الشاذة' : 'Outliers'}</h4>
-                        <p style={{ margin: 0, fontSize: '12px', color: '#475569', lineHeight: '1.5' }}>{data?.cleaning_report?.outliers}</p>
-                    </div>
-                </div>
+            {busy && <AgentActivity live={live} kind={busy} lang={lang} theme={theme} />}
+            {!busy && pending.length > 0 && <ApprovalPanel key={pending.map((p) => p.id).join(',')} pending={pending} note={agentNote} lang={lang} busy={!!busy} onSubmit={submitDecisions} theme={theme} />}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', borderTop: '1px solid #E2E8F0', paddingTop: '16px' }}>
-                    <CheckCircle style={{ width: '20px', height: '20px', color: '#3A4D39' }} />
-                    <h3 style={{ fontSize: '18px', fontWeight: 'bold', color: '#1E293B', margin: 0 }}>
-                        {lang === 'AR' ? 'ملخص رؤى الذكاء الاصطناعي والتوصيات' : 'AI Insights & Recommendations'}
-                    </h3>
-                </div>
-                <p style={{ lineHeight: '1.7', fontSize: '14px', padding: '16px', borderRadius: '10px', backgroundColor: '#EAE2D6', color: '#1B2A4A', margin: '0 0 16px 0', border: '1px solid #D5CBC0' }}>
-                    {loading ? (lang === 'AR' ? 'جاري تنفيذ تحليل الذكاء الاصطناعي...' : 'Executing AI analysis...') : (data?.ai_insights || (lang === 'AR' ? 'لا توجد رؤى متاحة.' : 'No insights available.'))}
-                </p>
-
-                {data?.recommendations?.map((rec, i) => (
-                    <div key={i} style={{ backgroundColor: '#3A4D39', color: '#FFF', padding: '14px 18px', borderRadius: '10px', borderLeft: '4px solid #D4AF37' }}>
-                        <strong style={{ fontSize: '13px', color: '#D4AF37', display: 'block', marginBottom: '4px' }}>{rec.title}</strong>
-                        <p style={{ margin: 0, fontSize: '13px', color: '#ECE3CE', lineHeight: '1.5' }}>
-                            <strong style={{ color: '#FFF' }}>{lang === 'AR' ? 'السبب المنطقي:' : 'Reasoning:'}</strong> {rec.reasoning}
-                        </p>
-                    </div>
-                ))}
-            </div>
-
-            <div style={{ position: 'fixed', left: '-9999px', top: '0px', width: '210mm', opacity: 1, pointerEvents: 'none' }}>
-                <div ref={reportRef} style={{ backgroundColor: '#FFFFFF', color: '#0F172A', padding: '50px', fontFamily: 'system-ui, sans-serif', direction: 'ltr', width: '210mm', minHeight: '297mm', boxSizing: 'border-box' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #0F172A', paddingBottom: '20px', marginBottom: '35px' }}>
-                        <div>
-                            <h1 style={{ fontSize: '20px', fontWeight: '800', margin: '0 0 6px 0', color: '#0F172A' }}>{data?.narrative_report?.title}</h1>
-                            <span style={{ fontSize: '12px', color: '#64748B', fontWeight: '600' }}>Basrar Executive Intelligence Platform</span>
-                        </div>
-                        <img src={logoImg} alt="Basrar AI" style={{ height: '38px', objectFit: 'contain' }} />
-                    </div>
-
-                    <div style={{ marginBottom: '24px' }}>
-                        <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1E293B', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', marginBottom: '10px' }}>
-                            1. Executive Summary & Introduction
-                        </h3>
-                        <p style={{ fontSize: '12px', lineHeight: '1.8', color: '#334155', margin: 0, textAlign: 'justify' }}>
-                            {data?.narrative_report?.introduction}
-                        </p>
-                    </div>
-
-                    <div style={{ marginBottom: '24px' }}>
-                        <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1E293B', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', marginBottom: '10px' }}>
-                            2. Data Understanding & Schema Analysis
-                        </h3>
-                        <p style={{ fontSize: '12px', lineHeight: '1.8', color: '#334155', margin: 0, textAlign: 'justify' }}>
-                            {data?.narrative_report?.data_understanding}
-                        </p>
-                    </div>
-
-                    <div style={{ marginBottom: '24px' }}>
-                        <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1E293B', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', marginBottom: '10px' }}>
-                            3. Data Quality & Cleaning Log
-                        </h3>
-                        <p style={{ fontSize: '12px', lineHeight: '1.8', color: '#334155', margin: 0, textAlign: 'justify' }}>
-                            {data?.narrative_report?.data_cleaning}
-                        </p>
-                    </div>
-
-                    <div style={{ marginBottom: '24px' }}>
-                        <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1E293B', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', marginBottom: '10px' }}>
-                            4. Exploratory Data Analysis (EDA) & Patterns
-                        </h3>
-                        <p style={{ fontSize: '12px', lineHeight: '1.8', color: '#334155', margin: 0, textAlign: 'justify' }}>
-                            {data?.narrative_report?.eda_analysis}
-                        </p>
-                    </div>
-
-                    <div style={{ marginBottom: '30px' }}>
-                        <h3 style={{ fontSize: '14px', fontWeight: '700', color: '#1E293B', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', marginBottom: '10px' }}>
-                            5. Strategic Recommendations & Reasoning
-                        </h3>
-                        <p style={{ fontSize: '12px', lineHeight: '1.8', color: '#334155', margin: 0, textAlign: 'justify' }}>
-                            {data?.narrative_report?.recommendations_section}
-                        </p>
-                    </div>
-
-                    <div style={{ marginTop: '50px', borderTop: '1px solid #CBD5E1', paddingTop: '16px', display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#64748B' }}>
-                        <span>Basrar AI Analytics Engine</span>
-                        <span>Confidential Executive Document</span>
-                    </div>
-                </div>
-            </div>
-
-            <div ref={dashboardRef} style={{ backgroundColor: theme.bg, color: theme.isDefault ? '#1E293B' : '#FFFFFF', padding: '36px', borderRadius: '20px', boxShadow: theme.isDefault ? '0 4px 20px rgba(0,0,0,0.06)' : `0 15px 50px rgba(0,0,0,0.3), ${theme.glow}`, border: theme.isDefault ? '1px solid #D8CEC0' : `1px solid ${theme.accent}40`, transition: 'all 0.4s ease' }}>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '28px', borderBottom: theme.isDefault ? '1px solid #D8CEC0' : `1px solid ${theme.accent}30`, paddingBottom: '18px', flexWrap: 'wrap', gap: '16px' }}>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                        <div style={{ padding: '6px 14px', borderRadius: '12px', backgroundColor: '#EAE2D6', border: `1px solid ${theme.primary}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <img
-                                src={logoImg}
-                                alt="Basrar AI"
-                                style={{ height: '42px', objectFit: 'contain' }}
-                            />
-                        </div>
-                        <div>
-                            <a href="https://www.basrar-analytics.com" target="_blank" rel="noopener noreferrer" style={{ fontSize: '13px', color: theme.primary, textDecoration: 'none', fontWeight: '600' }}>
-                                www.basrar-analytics.com
-                            </a>
-                            <div style={{ fontSize: '11px', color: theme.isDefault ? '#64748B' : '#94A3B8', marginTop: '2px' }}>
-                                {lang === 'AR' ? 'الذكاء الاصطناعي التنفيذي' : 'Executive AI Intelligence'}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }} className="no-export">
-                        {COLOR_PRESETS.map((preset, idx) => (
-                            <button
-                                key={idx}
-                                onClick={() => setSelectedPreset(idx)}
-                                style={{
-                                    padding: '6px 12px',
-                                    fontSize: '11px',
-                                    fontWeight: '600',
-                                    borderRadius: '8px',
-                                    border: selectedPreset === idx ? `2px solid ${preset.primary}` : '1px solid rgba(100,100,100,0.2)',
-                                    backgroundColor: preset.isDefault ? '#ECE3CE' : preset.bg,
-                                    color: preset.buttonText,
-                                    cursor: 'pointer',
-                                    boxShadow: selectedPreset === idx ? preset.glow : 'none'
-                                }}
-                            >
-                                {preset.name}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '22px', marginBottom: '32px' }}>
-                    {data?.kpis?.map((kpi, index) => (
-                        <div
-                            key={index}
-                            style={{ backgroundColor: theme.cardBg, backdropFilter: theme.isDefault ? 'none' : 'blur(12px)', padding: '24px', borderRadius: '16px', border: theme.isDefault ? '1px solid #D8CEC0' : `1px solid ${theme.accent}30`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: theme.glow }}
-                        >
-                            <div>
-                                <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: theme.isDefault ? '#475569' : '#CBD5E1', fontWeight: '600' }}>{kpi.title}</p>
-                                <h3 style={{ margin: 0, fontSize: '26px', fontWeight: 'bold', color: theme.cardText }}>{kpi.value}</h3>
-                                <span style={{ fontSize: '12px', color: theme.primary, marginTop: '6px', display: 'inline-block', fontWeight: '600' }}>{kpi.change}</span>
-                            </div>
-                            <div style={{ padding: '14px', borderRadius: '14px', backgroundColor: theme.isDefault ? '#FFFFFF' : `${theme.primary}33`, border: theme.isDefault ? '1px solid #D8CEC0' : `1px solid ${theme.accent}40`, color: theme.primary }}>
-                                {kpi.icon === 'dollar' && <DollarSign style={{ width: '24px', height: '24px' }} />}
-                                {kpi.icon === 'activity' && <TrendingUp style={{ width: '24px', height: '24px' }} />}
-                                {kpi.icon === 'database' && <Database style={{ width: '24px', height: '24px' }} />}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: '28px' }}>
-                    {data?.charts?.map((chart, idx) => (
-                        <div
-                            key={idx}
-                            style={{ backgroundColor: theme.cardBg, backdropFilter: theme.isDefault ? 'none' : 'blur(12px)', padding: '28px', borderRadius: '18px', border: theme.isDefault ? '1px solid #D8CEC0' : `1px solid ${theme.accent}30`, boxShadow: theme.glow, position: 'relative' }}
-                        >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-                                <h4 style={{ fontSize: '16px', fontWeight: 'bold', margin: 0, color: theme.cardText }}>{chart.title}</h4>
-                                <button
-                                    onClick={() => setActiveModalChart(chart)}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: theme.primary, padding: '4px', display: 'flex', alignItems: 'center' }}
-                                    title={lang === 'AR' ? 'عرض رؤى الأعمال' : 'View Business Insights'}
-                                >
-                                    <Menu style={{ width: '18px', height: '18px' }} />
-                                </button>
-                            </div>
-                            <p style={{ fontSize: '12px', color: theme.isDefault ? '#64748B' : '#94A3B8', margin: '0 0 16px 0', lineHeight: '1.5' }}>{chart.description}</p>
-
-                            <div style={{ width: '100%', height: '260px' }}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    {chart.type === 'bar' ? (
-                                        <BarChart data={chart.data}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke={theme.isDefault ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'} />
-                                            <XAxis dataKey="name" stroke={theme.isDefault ? '#475569' : '#94A3B8'} fontSize={12} />
-                                            <YAxis stroke={theme.isDefault ? '#475569' : '#94A3B8'} fontSize={12} />
-                                            <Tooltip contentStyle={{ backgroundColor: theme.isDefault ? '#FFFFFF' : '#1E293B', borderColor: theme.primary, borderRadius: '8px', color: theme.isDefault ? '#000' : '#FFF' }} />
-                                            <Bar dataKey={chart.dataKey} fill={theme.primary} radius={[4, 4, 0, 0]} />
-                                        </BarChart>
-                                    ) : chart.type === 'line' ? (
-                                        <LineChart data={chart.data}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke={theme.isDefault ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'} />
-                                            <XAxis dataKey="name" stroke={theme.isDefault ? '#475569' : '#94A3B8'} fontSize={12} />
-                                            <YAxis stroke={theme.isDefault ? '#475569' : '#94A3B8'} fontSize={12} />
-                                            <Tooltip contentStyle={{ backgroundColor: theme.isDefault ? '#FFFFFF' : '#1E293B', borderColor: theme.primary, borderRadius: '8px', color: theme.isDefault ? '#000' : '#FFF' }} />
-                                            <Line type="monotone" dataKey={chart.dataKey} stroke={theme.chartStroke} strokeWidth={3} dot={{ fill: theme.primary }} />
-                                        </LineChart>
-                                    ) : chart.type === 'area' ? (
-                                        <AreaChart data={chart.data}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke={theme.isDefault ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)'} />
-                                            <XAxis dataKey="name" stroke={theme.isDefault ? '#475569' : '#94A3B8'} fontSize={12} />
-                                            <YAxis stroke={theme.isDefault ? '#475569' : '#94A3B8'} fontSize={12} />
-                                            <Tooltip contentStyle={{ backgroundColor: theme.isDefault ? '#FFFFFF' : '#1E293B', borderColor: theme.primary, borderRadius: '8px', color: theme.isDefault ? '#000' : '#FFF' }} />
-                                            <Area type="monotone" dataKey={chart.dataKey} stroke={theme.chartStroke} fill={theme.primary} fillOpacity={0.3} />
-                                        </AreaChart>
-                                    ) : (
-                                        <PieChart>
-                                            <Tooltip contentStyle={{ backgroundColor: theme.isDefault ? '#FFFFFF' : '#1E293B', borderColor: theme.primary, borderRadius: '8px', color: theme.isDefault ? '#000' : '#FFF' }} />
-                                            <Pie data={chart.data} dataKey={chart.dataKey} nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                                                {chart.data.map((entry, i) => (
-                                                    <Cell key={`cell-${i}`} fill={theme.palette[i % theme.palette.length]} />
-                                                ))}
-                                            </Pie>
-                                        </PieChart>
-                                    )}
-                                </ResponsiveContainer>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-
-            {activeModalChart && (
-                <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
-                    <div style={{ backgroundColor: '#1E293B', color: '#FFF', padding: '30px', borderRadius: '16px', maxWidth: '500px', width: '100%', border: '1px solid #334155', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.5)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                            <h3 style={{ margin: 0, fontSize: '18px', color: '#F8FAFC' }}>{activeModalChart.title}</h3>
-                            <button onClick={() => setActiveModalChart(null)} style={{ background: 'none', border: 'none', color: '#94A3B8', cursor: 'pointer' }}>
-                                <X style={{ width: '20px', height: '20px' }} />
-                            </button>
-                        </div>
-                        <p style={{ fontSize: '14px', color: '#CBD5E1', lineHeight: '1.6', marginBottom: '20px' }}>
-                            {activeModalChart.description}
-                        </p>
-                        <div style={{ backgroundColor: '#0F172A', padding: '12px', borderRadius: '8px', fontSize: '13px', color: '#38BDF8' }}>
-                            {lang === 'AR' ? '✓ تم التحقق من صحة هذه الرؤية الإحصائية استناداً إلى سجلات البيانات.' : '✓ This statistical insight has been verified against dataset records.'}
-                        </div>
+            {!busy && data && !hasResult && pending.length === 0 && (
+                <div style={{ ...card, textAlign: 'center' }}>
+                    <Bot style={{ width: '36px', height: '36px', color: '#3A4D39' }} /><h3 style={{ margin: '8px 0' }}>{t.noAnalysis}</h3>
+                    <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <button className="bz-btn" onClick={() => startRun(false, true)} style={{ ...outBtn, border: 'none', backgroundColor: '#3A4D39', color: '#FFF' }}>{t.runNow}</button>
+                        <button className="bz-btn" onClick={() => startRun(true, true)} style={{ ...outBtn, border: '1px solid #3A4D39', background: 'none', color: '#3A4D39' }}>{t.runOffline}</button>
                     </div>
                 </div>
             )}
 
+            {/* data understanding & cleaning */}
+            {data && (data.audit?.length > 0 || hasResult) && (
+                <div style={card}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+                        <Wrench style={{ width: '20px', height: '20px', color: '#3B82F6' }} /><h3 style={{ fontSize: '18px', fontWeight: 'bold', margin: 0, flex: 1 }}>{t.quality}</h3>
+                        <span style={chip('#166534', '#DCFCE7')}><ShieldCheck style={{ width: '12px', height: '12px' }} /> {t.origKept}</span>
+                    </div>
+                    {q && (
+                        <div style={{ marginBottom: '18px' }}>
+                            <div style={{ overflowX: 'auto', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'clamp(12px, 3.4vw, 13.5px)', tableLayout: 'fixed' }}>
+                                    <colgroup><col style={{ width: '44%' }} /><col style={{ width: '28%' }} /><col style={{ width: '28%' }} /></colgroup>
+                                    <thead><tr style={{ backgroundColor: '#F1F5F9' }}>{[t.qMetric, t.qBefore, t.qAfter].map((h) => <th key={h} scope="col" style={{ padding: '10px clamp(6px, 2vw, 14px)', textAlign: 'start', color: '#475569', fontSize: '12px', fontWeight: 800, overflowWrap: 'anywhere' }}>{h}</th>)}</tr></thead>
+                                    <tbody>{q.items.map((it, i) => {
+                                        const improved = it.key !== 'rows' && it.after < it.before;
+                                        return (<tr key={i} style={{ borderTop: '1px solid #E2E8F0' }}>
+                                            <th scope="row" style={{ padding: '10px clamp(6px, 2vw, 14px)', textAlign: 'start', fontWeight: 600, color: '#0F172A', overflowWrap: 'anywhere' }}>{it.key === 'rows' ? t.qRows : it.key === 'duplicates' ? t.qDupRows : t.qMissingOf(it.column)}</th>
+                                            <td style={{ padding: '10px clamp(6px, 2vw, 14px)', color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{fmtFull(it.before)}</td>
+                                            <td style={{ padding: '10px clamp(6px, 2vw, 14px)', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: improved ? '#166534' : '#0F172A' }}>{fmtFull(it.after)}</td>
+                                        </tr>);
+                                    })}</tbody>
+                                </table>
+                            </div>
+                            <p style={{ margin: '10px 0 0', fontSize: '12.5px', color: q.all_clear ? '#166534' : '#475569' }}>{q.items.length === 2 && q.all_clear ? t.qNoIssues : q.items.some((x) => x.key !== 'rows') && q.items.filter((x) => x.key !== 'rows').every((x) => x.after === 0) ? t.qClear : ''}</p>
+                            {q.flagged_not_changed?.length > 0 && (
+                                <div style={{ marginTop: '10px', padding: '10px 14px', borderRadius: '10px', backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', fontSize: '12.5px', color: '#92400E', lineHeight: 1.8 }}>
+                                    <strong>{t.qFlagged}: </strong>{q.flagged_not_changed.map((f) => `${f.column} — ${f.count} ${t.flagTypes[f.type] || f.type}`).join(' · ')}
+                                </div>)}
+                        </div>)}
+                    <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '14px' }}>
+                        <h4 style={{ margin: '0 0 10px 0', fontSize: '14px' }}>{t.audit}</h4>
+                        {data.audit?.length ? data.audit.map((a, i) => {
+                            const [lab, c, bg] = who(a); return (
+                                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 0', borderBottom: '1px dashed #E2E8F0', fontSize: '13px' }}>
+                                    <strong>{opName(a.op)}</strong>{a.params?.column && <span style={chip('#1D4ED8', '#DBEAFE')}>{a.params.column}</span>}
+                                    {a.decision !== 'rejected' && <span style={{ color: '#475569' }}>{a.rows_before} → {a.rows_after} · {a.affected} {t.affected}</span>}
+                                    <span style={{ ...chip(c, bg), marginInlineStart: 'auto' }}>{lab}</span>
+                                </div>);
+                        }) : <p style={{ margin: 0, color: '#475569', fontSize: '13px' }}>{t.noChanges}</p>}
+                    </div>
+                </div>
+            )}
+
+            {reportData?.structured && <ReportDocument report={reportData} lang={reportData.lang} reportRef={reportRef} filename={data?.filename} theme={theme} />}            {/* main dashboard */}
+            {hasResult && (
+                <div style={{ backgroundColor: theme.bg, color: fg, padding: '36px', borderRadius: '20px', boxShadow: `0 15px 50px rgba(0,0,0,0.2), ${theme.glow}`, border: `1px solid ${theme.accent}40`, transition: 'all .4s ease' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '26px', borderBottom: `1px solid ${theme.accent}30`, paddingBottom: '18px', flexWrap: 'wrap', gap: '16px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                            <div style={{ padding: '6px 14px', borderRadius: '12px', backgroundColor: '#EAE2D6', border: `1px solid ${theme.accent}`, boxShadow: theme.glow }}><img src={logoImg} alt="Basrar AI" style={{ height: '42px', objectFit: 'contain', display: 'block' }} /></div>
+                            <div><div style={{ fontSize: '13px', color: theme.accent, fontWeight: 700 }}>www.basrar-analytics.com</div><div style={{ fontSize: '11px', color: subFg, marginTop: '2px' }}>{t.exec}</div></div>
+                        </div>
+                        <div className="no-export" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            {COLOR_PRESETS.map((p, i) => <button key={i} className="bz-btn" type="button" aria-pressed={preset === i} onClick={() => choosePreset(i)} style={{ padding: '6px 12px', fontSize: '11px', fontWeight: 700, borderRadius: '8px', border: preset === i ? `2px solid ${p.primary || p.accent}` : `1px solid ${p.light ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.2)'}`, backgroundColor: p.bg, color: p.text || '#FFF', boxShadow: preset === i ? p.glow : 'none' }}>{t.themeNames?.[i] || p.name}</button>)}
+                        </div>
+                    </div>
+
+                    {/* trust banner */}
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '22px' }}>
+                        {offlineMode ? <span style={chip(isLight ? '#92400E' : '#FBBF24', isLight ? '#FEF3C7' : 'rgba(245,158,11,0.12)', isLight ? '#FCD34D' : 'rgba(245,158,11,0.4)')}><Info style={{ width: '12px', height: '12px' }} />{t.offline}</span>
+                            : rv && <span style={chip(rv[1], rv[2])}>{review.verdict === 'skipped' ? <ShieldAlert style={{ width: '12px', height: '12px' }} /> : <ShieldCheck style={{ width: '12px', height: '12px' }} />}{t.review}: {rv[0]}</span>}
+                        <span style={chip(isLight ? '#166534' : '#34D399', isLight ? '#DCFCE7' : 'rgba(16,185,129,0.12)', isLight ? '#86EFAC' : 'rgba(16,185,129,0.35)')}><CheckCircle style={{ width: '12px', height: '12px' }} />{t.verified}</span>
+                        {guardN > 0 && <span style={chip(isLight ? '#92400E' : '#FBBF24', isLight ? '#FEF3C7' : 'rgba(245,158,11,0.12)', isLight ? '#FCD34D' : 'rgba(245,158,11,0.4)')}><ShieldAlert style={{ width: '12px', height: '12px' }} />{t.guardCaught(guardN)}</span>}
+                        <button className="bz-btn no-export" onClick={() => startRun(false, true)} disabled={!!busy} title={t.rerunHint} style={chip(fg, softFill, softBorder)}><RefreshCw style={{ width: '11px', height: '11px' }} />{t.rerunAI}</button>
+                        <button className="bz-btn no-export" onClick={() => startRun(true, true)} disabled={!!busy} title={t.rerunHint} style={chip(fg, softFill, softBorder)}><RefreshCw style={{ width: '11px', height: '11px' }} />{t.rerunLocal}</button>
+                    </div>
+                    {offlineMode && <p style={{ margin: '-8px 0 22px 0', fontSize: '12.5px', color: subFg }}>{t.offlineSub}</p>}
+
+                    {data.ai_insights && <p style={{ fontSize: '15px', lineHeight: 1.8, color: fg, margin: '0 0 26px 0', padding: '16px 18px', borderRadius: '12px', backgroundColor: theme.cardBg, border: `1px solid ${theme.accent}35` }}>{data.ai_insights}</p>}
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', marginBottom: '30px' }}>
+                        {data.kpis.map((k, i) => (
+                            <div key={i} className="bz-card" style={{ backgroundColor: theme.cardBg, backdropFilter: 'blur(12px)', padding: '22px', borderRadius: '16px', border: `1px solid ${theme.accent}35`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: theme.glow }}>
+                                <div>
+                                    <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: subFg, fontWeight: 700 }}>{k.title}</p>
+                                    <h3 style={{ margin: 0, fontSize: '26px', fontWeight: 'bold', color: fg }}>{k.value}</h3>
+                                    {k.change && <span style={{ fontSize: '12px', color: theme.primary, fontWeight: 600, marginTop: '6px', display: 'inline-block' }}>{k.change}</span>}
+                                    {k.evidence_id && <button className="no-export" onClick={() => setEvidenceId(k.evidence_id)} title={`${t.backedBy} ${k.evidence_id}`} style={{ display: 'block', marginTop: '8px', background: 'none', border: 'none', cursor: 'pointer', color: subFg, fontSize: '11px', padding: 0 }}><Link2 style={{ width: '10px', height: '10px' }} /> {k.evidence_id}</button>}
+                                </div>
+                                <div style={{ padding: '14px', borderRadius: '14px', backgroundColor: `${theme.primary}22`, border: `1px solid ${theme.primary}40`, color: theme.primary }}>{kpiIcon(k.icon)}</div>
+                            </div>))}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 440px), 1fr))', gap: '26px', marginBottom: '32px' }}>
+                        {dedupeCharts(data.charts).map((chart) => (
+                            <div key={chart.evidence_id || chart.title} className="bz-card" style={{ backgroundColor: theme.cardBg, backdropFilter: 'blur(12px)', padding: '26px', borderRadius: '18px', border: `1px solid ${theme.accent}35`, boxShadow: theme.glow }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '8px' }}>
+                                    <h4 style={{ fontSize: '16px', fontWeight: 'bold', margin: 0, color: fg }}>{chart.title}</h4>
+                                    <button className="no-export" onClick={() => setModalChart(chart)} title={t.viewInsights} style={{ background: 'none', border: 'none', cursor: 'pointer', color: theme.primary, padding: '4px' }}><Menu style={{ width: '18px', height: '18px' }} /></button>
+                                </div>
+                                <div style={{ height: chart.data?.length > 6 ? '330px' : '290px', width: '100%' }}><ChartView chart={chart} theme={theme} /></div>
+                                {chart.description && <p style={{ margin: '14px 0 0 0', fontSize: '12.5px', color: subFg, lineHeight: 1.7 }}>{chart.description}</p>}
+                            </div>))}
+                    </div>
+
+                    {data.insights?.length > 0 && <>
+                        <h3 style={{ fontSize: '18px', margin: '0 0 6px 0', color: fg, display: 'flex', alignItems: 'center', gap: '8px' }}><Lightbulb style={{ width: '20px', height: '20px', color: theme.primary }} />{t.insights}</h3>
+                        {[['high', t.confHigh, t.confHighSub, isLight ? '#15803D' : '#34D399', t.tierHigh], ['limited', t.confLimited, t.confLimitedSub, isLight ? '#B45309' : '#FBBF24', t.tierLimited], ['exploratory', t.confExploratory, t.confExploratorySub, isLight ? '#6D28D9' : '#C4B5FD', t.tierExploratory]].map(([k, title, sub, col, tier]) => insightsBy(k).length > 0 && (
+                            <section key={k} style={{ marginBottom: '26px' }} aria-label={title}>
+                                <div style={{ margin: '14px 0 12px' }}><div style={{ fontSize: '14px', fontWeight: 800, color: col }}>{title}</div><div style={{ fontSize: '12px', color: subFg }}>{sub}</div></div>
+                                <div style={{ display: 'grid', gap: '12px' }}>
+                                    {insightsBy(k).map((ins, i) => (
+                                        <div key={i} style={{ backgroundColor: theme.cardBg, padding: '16px 18px', borderRadius: '14px', border: `1px solid ${theme.accent}30`, borderInlineStart: `4px solid ${col}` }}>
+                                            <p style={{ margin: '0 0 8px 0', fontSize: '14.5px', lineHeight: 1.75, color: fg, fontWeight: 600 }}>{ins.text}</p>
+                                            {ins.interpretation && <p style={{ margin: '0 0 6px 0', fontSize: '13px', lineHeight: 1.7, color: subFg }}><strong style={{ color: fg }}>{t.interpretation}: </strong>{ins.interpretation}</p>}
+                                            {ins.action && <p style={{ margin: '0 0 8px 0', fontSize: '13px', lineHeight: 1.7, color: subFg }}><strong style={{ color: theme.primary }}>{t.action}: </strong>{ins.action}</p>}
+                                            {ins.limitations && <p style={{ margin: '0 0 10px 0', fontSize: '12.5px', lineHeight: 1.7, color: isLight ? '#92400E' : '#FDE68A', backgroundColor: isLight ? 'rgba(245,158,11,0.12)' : 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.32)', padding: '8px 12px', borderRadius: '10px' }}><strong>{t.limitations}: </strong>{ins.limitations}</p>}
+                                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                                <span style={chip(col, softFill, softBorder)}><CheckCircle style={{ width: '11px', height: '11px' }} />{tier} · {t.verified}</span>
+                                                {(ins.evidence_ids || []).map((e) => <button key={e} className="bz-btn no-export" onClick={() => setEvidenceId(e)} style={{ ...chip(fg, softFill, softBorder) }}><Link2 style={{ width: '10px', height: '10px' }} />{t.evidence} {e}</button>)}
+                                            </div>
+                                        </div>))}
+                                </div>
+                            </section>))}</>}
+
+                    {data.recommendations?.length > 0 && <>
+                        <h3 style={{ fontSize: '18px', margin: '0 0 14px 0', color: fg }}>{t.recs}</h3>
+                        <div style={{ display: 'grid', gap: '12px', marginBottom: '24px' }}>
+                            {data.recommendations.map((r, i) => (
+                                <div key={i} style={{ backgroundColor: theme.cardBg, padding: '14px 18px', borderRadius: '10px', border: `1px solid ${theme.accent}30`, borderInlineStart: `4px solid ${theme.primary}` }}>
+                                    <strong style={{ fontSize: '14px', color: theme.primary, display: 'block', marginBottom: '4px' }}>{r.title}</strong>
+                                    <p style={{ margin: 0, fontSize: '13px', color: subFg, lineHeight: 1.6 }}><strong style={{ color: fg }}>{t.reasoning}:</strong> {r.reasoning}</p>
+                                </div>))}
+                        </div></>}
+
+                    {cov.not_possible?.length > 0 && (
+                        <div style={{ padding: '16px 18px', borderRadius: '12px', backgroundColor: theme.cardBg, border: `1px solid ${softBorder}`, marginBottom: '16px' }}>
+                            <h4 style={{ margin: '0 0 4px 0', fontSize: '14px', color: fg, display: 'flex', alignItems: 'center', gap: '6px' }}><Info style={{ width: '15px', height: '15px' }} />{t.notPossible}</h4>
+                            <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: subFg }}>{t.notPossibleSub}</p>
+                            <ul style={{ margin: 0, paddingInlineStart: '20px', fontSize: '13px', color: fg, lineHeight: 1.8 }}>{cov.not_possible.map((n, i) => <li key={i}><strong>{n.analysis}:</strong> {n.reason}</li>)}</ul>
+                        </div>)}
+
+                    {data.caveats?.length > 0 && (
+                        <div style={{ padding: '16px 18px', borderRadius: '12px', backgroundColor: isLight ? 'rgba(245,158,11,0.10)' : 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.35)' }}>
+                            <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', color: isLight ? '#92400E' : '#FBBF24', display: 'flex', alignItems: 'center', gap: '6px' }}><Info style={{ width: '15px', height: '15px' }} />{t.caveats}</h4>
+                            <ul style={{ margin: 0, paddingInlineStart: '20px', fontSize: '13px', color: fg, lineHeight: 1.8 }}>{data.caveats.map((c, i) => <li key={i}>{c}</li>)}</ul>
+                        </div>)}
+                </div>
+            )}
+
+            {hasResult && <ChatPanel lang={lang} theme={theme} messages={messages} busy={busy === 'chat'} onSend={askChat} suggestions={suggestions} onEvidence={setEvidenceId} />}
+
+            {modalChart && (
+                <div onClick={() => setModalChart(null)} style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '16px' }}>
+                    <div onClick={(e) => e.stopPropagation()} className="bz-fade" style={{ backgroundColor: theme.surface || (isLight ? '#FFFFFF' : '#0F172A'), border: `2px solid ${theme.primary}`, padding: '28px', borderRadius: '16px', width: '480px', maxWidth: '100%', color: fg, position: 'relative' }}>
+                        <button onClick={() => setModalChart(null)} style={{ position: 'absolute', top: '16px', insetInlineEnd: '16px', background: 'none', border: 'none', color: subFg, cursor: 'pointer' }}><X style={{ width: '20px', height: '20px' }} /></button>
+                        <h3 style={{ margin: '0 0 14px 0', fontSize: '18px', color: theme.primary }}>{t.aiAnalysis}: {modalChart.title}</h3>
+                        <p style={{ fontSize: '14px', lineHeight: 1.8, color: subFg, margin: '0 0 18px 0' }}>{modalChart.description}</p>
+                        {modalChart.evidence_id && <button className="bz-btn" onClick={() => { setEvidenceId(modalChart.evidence_id); setModalChart(null); }} style={{ ...chip(fg, softFill, softBorder), marginBottom: '16px' }}><Link2 style={{ width: '11px', height: '11px' }} />{t.evidence} {modalChart.evidence_id}</button>}
+                        <button className="bz-btn" onClick={() => setModalChart(null)} style={{ display: 'block', width: '100%', padding: '10px', backgroundColor: theme.primary, color: '#FFF', border: 'none', borderRadius: '8px', fontWeight: 600 }}>{t.close}</button>
+                    </div>
+                </div>)}
+            {evidenceId && <EvidenceModal sid={sid} eid={evidenceId} lang={lang} theme={theme} onClose={() => setEvidenceId(null)} />}
         </div>
     );
 }

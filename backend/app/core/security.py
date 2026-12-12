@@ -1,53 +1,47 @@
-from datetime import datetime, timedelta
-from jose import JWTError, jwt
+"""Password hashing and the database-backed current-user dependency (used by the /datasets routes).
+Token signing/verification lives in principal.py; the signing secret comes from the environment (settings.py), never from source."""
+from datetime import timedelta
+
 import bcrypt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, Header, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
+
 from app.core.database import get_db
+from app.core.principal import make_token, principal_from_token
 from app.models.user import User
 
-SECRET_KEY = "basrar_super_secret_key_change_in_production"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+MAX_PASSWORD_BYTES = 72          # bcrypt's hard limit; longer passwords are rejected at registration instead of being silently truncated
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+
+def _pw(plain: str) -> bytes:
+    return plain.encode("utf-8")[:MAX_PASSWORD_BYTES]
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(
-        plain_password.encode('utf-8'),
-        hashed_password.encode('utf-8')
-    )
+    try:
+        return bcrypt.checkpw(_pw(plain_password), hashed_password.encode("utf-8"))
+    except ValueError:
+        return False
+
 
 def get_password_hash(password: str) -> str:
-    pwd_bytes = password.encode('utf-8')[:72]
-    return bcrypt.hashpw(pwd_bytes, bcrypt.gensalt()).decode('utf-8')
+    return bcrypt.hashpw(_pw(password), bcrypt.gensalt()).decode("utf-8")
 
-def create_access_token(data: dict, expires_delta: timedelta | None = None):
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-        
-    user = db.query(User).filter(User.email == email).first()
+def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
+    minutes = int(expires_delta.total_seconds() // 60) if expires_delta else None
+    return make_token(str(data["sub"]), "user", minutes=minutes, email=str(data["sub"]))
+
+
+def get_current_user(authorization: str | None = Header(default=None), db: Session = Depends(get_db)) -> User:
+    """A registered (non-guest) user, looked up in the database. Guests have no user row and are refused here."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Could not validate credentials", headers={"WWW-Authenticate": "Bearer"})
+    p = principal_from_token(authorization.split(" ", 1)[1].strip())
+    if p.is_guest:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Create a free account to use this feature.")
+    user = db.query(User).filter(func.lower(User.email) == (p.email or "").lower()).first()
     if user is None:
-        raise credentials_exception
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Could not validate credentials", headers={"WWW-Authenticate": "Bearer"})
     return user

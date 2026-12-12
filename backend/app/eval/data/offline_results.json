@@ -1,0 +1,95 @@
+[
+  {
+    "trap": "t1_dupes_negative_profit",
+    "status": "done",
+    "checks": {
+      "analysis_completed": true,
+      "original_file_unchanged": true,
+      "sensitive_changes_user_approved": true,
+      "duplicate_rows_removed_after_approval": true,
+      "negative_profit_preserved": true,
+      "discount_association_not_causation": true
+    },
+    "passed": 6,
+    "total": 6,
+    "kpis": 3,
+    "insights": 10,
+    "charts": 5,
+    "audit_entries": 3,
+    "pending": 0
+  },
+  {
+    "trap": "t2_text_formats",
+    "status": "done",
+    "checks": {
+      "analysis_completed": true,
+      "original_file_unchanged": true,
+      "sensitive_changes_user_approved": true,
+      "sales_converted_to_numeric": true,
+      "all_order_dates_parsed": true
+    },
+    "passed": 5,
+    "total": 5,
+    "kpis": 3,
+    "insights": 10,
+    "charts": 5,
+    "audit_entries": 3,
+    "pending": 0
+  },
+  {
+    "trap": "t3_high_missing",
+    "status": "done",
+    "checks": {
+      "analysis_completed": true,
+      "original_file_unchanged": true,
+      "sensitive_changes_user_approved": true,
+      "high_missing_column_not_imputed": true,
+      "missingness_disclosed": true
+    },
+    "passed": 5,
+    "total": 5,
+    "kpis": 3,
+    "insights": 11,
+    "charts": 5,
+    "audit_entries": 1,
+    "pending": 0
+  },
+  {
+    "trap": "t4_seasonal_peak",
+    "status": "done",
+    "checks": {
+      "analysis_completed": true,
+      "original_file_unchanged": true,
+      "sensitive_changes_user_approved": true,
+      "observed_november_peak_reported": true,
+      "forecast_backtest_reported": true
+    },
+    "passed": 5,
+    "total": 5,
+    "kpis": 3,
+    "insights": 5,
+    "charts": 5,
+    "audit_entries": 1,
+    "pending": 0
+  },
+  {
+    "trap": "t5_outlier_typos",
+    "status": "done",
+    "checks": {
+      "analysis_completed": true,
+      "original_file_unchanged": true,
+      "sensitive_changes_user_approved": true,
+      "three_extreme_sales_records_identified": true,
+      "leading_segment_flagged_for_validation": true,
+      "extreme_values_not_capped": true,
+      "low_forecast_reliability_disclosed": true
+    },
+    "passed": 7,
+    "total": 7,
+    "kpis": 3,
+    "insights": 12,
+    "charts": 5,
+    "audit_entries": 1,
+    "pending": 0
+  }
+]

@@ -1,13 +1,19 @@
-fastapi>=0.100.0
-uvicorn[standard]>=0.22.0
-pydantic>=2.0.0
-sqlalchemy>=2.0.0
-psycopg2-binary>=2.9.6
-pandas>=2.0.0
-numpy>=1.24.0
-openpyxl>=3.1.0
-python-dotenv>=1.0.0
-python-multipart>=0.0.6
-pyodbc>=5.0.0
-statsmodels
+# Minimum versions are the oldest releases with no known advisories at the time of the audit (pip-audit, Dec 2026).
+# For reproducible deployments install from requirements.lock (exact tested versions) instead.
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+email-validator>=2.1.0
+sqlalchemy>=2.0.30
+pandas>=2.2.2
+numpy>=1.26.4
+openpyxl>=3.1.5
+statsmodels>=0.14.2
+python-dotenv>=1.0.1
+python-multipart>=0.0.20      # earlier releases have a multipart parsing DoS advisory
 openai>=1.40
+pyjwt>=2.15.0                 # earlier releases have multiple advisories
+bcrypt>=4.1.0
+# database drivers: install the one you deploy against
+pyodbc>=5.1.0            # SQL Server (default engine); needs the Microsoft ODBC Driver 18 on the host
+psycopg2-binary>=2.9.9   # PostgreSQL (optional)

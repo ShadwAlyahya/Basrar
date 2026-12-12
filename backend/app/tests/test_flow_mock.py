@@ -12,9 +12,14 @@ except ImportError:
     m.OpenAI = lambda **k: None; m.APIStatusError = APIStatusError; m.RateLimitError = RateLimitError
     m.APITimeoutError = APITimeoutError; m.APIConnectionError = APIConnectionError; sys.modules["openai"] = m
 import numpy as np, pandas as pd
-from app.agent import agent, narrator, tools, llm as llm_mod
-from app.agent.state import new_session
-from app.agent.tools import SENSITIVE_OPS
+try:
+    from app.agent import agent, narrator, tools, llm as llm_mod, offline
+    from app.agent.state import new_session
+    from app.agent.tools import SENSITIVE_OPS
+except ImportError:
+    from agent import agent, narrator, tools, llm as llm_mod, offline
+    from agent.state import new_session
+    from agent.tools import SENSITIVE_OPS
 
 def reply(text="", calls=()):
     return {"content": text, "tool_calls": [{"id": f"c{time.time_ns()}{i}", "name": n, "arguments": json.dumps(a)} for i, (n, a) in enumerate(calls)],
@@ -30,9 +35,9 @@ def make_df():
 def test_agent_flow():
     df = make_df(); s = new_session(df, "mock.csv"); orig = df.copy(); st = {"a": 0, "c": 0}
     def good_findings():
-        top = s.evidence["E3"]["result"]["rows"][0]; kp = s.evidence["E4"]["result"]["value"]
-        return ("submit_findings", {"summary": f"Region {top['name']} leads.", "kpis": [{"title": "Total Sales", "value": f"{kp:,.0f}", "evidence_id": "E4", "icon": "dollar"}],
-                "insights": [{"text": f"Region {top['name']} has the highest sales at {top['value']}.", "evidence_ids": ["E3"], "claimed_numbers": [top["value"]]}],
+        top = s.evidence["E4"]["result"]["rows"][0]; kp = s.evidence["E5"]["result"]["value"]
+        return ("submit_findings", {"summary": f"Region {top['name']} leads.", "kpis": [{"title": "Total Sales", "value": f"{kp:,.0f}", "evidence_id": "E5", "icon": "dollar"}],
+                "insights": [{"text": f"Region {top['name']} has the highest sales at {top['value']}.", "evidence_ids": ["E4"], "claimed_numbers": [top["value"]]}],
                 "recommendations": [{"title": "Focus", "reasoning": "Invest where sales are strongest."}]})
     def chat(role, messages, tools=None, **kw):
         if role == "critic":
@@ -43,6 +48,7 @@ def test_agent_flow():
             st["n"] = st.get("n", 0) + 1
             sec = {k: "text" for k in narrator.SECTIONS}
             if st["n"] == 1: sec["eda_analysis"] = "Sales reached 98765.43 in total."      # invented number -> must be caught
+            else: sec["recommendations_section"] = [{"title": "Focus", "reasoning": "Invest in the leading region."}, "Review data quality."]   # list -> readable text
             return reply(json.dumps(sec))
         if messages[-1]["role"] == "user" and messages[-1]["content"].startswith("Total"): return reply("Total sales are 999999.")
         a = st["a"]; st["a"] += 1
@@ -51,8 +57,8 @@ def test_agent_flow():
                                      ("propose_cleaning", {"operation": "drop_duplicates", "params": {}, "reason": "12 exact duplicates"})]),
                   lambda: reply("", [("verify_cleaning", {})]),
                   lambda: reply("", [("aggregate", {"group_by": "Region", "metric": "Sales", "agg": "sum"}), ("kpi", {"metric": "Sales", "agg": "sum"})]),
-                  lambda: reply("", [("create_chart", {"evidence_id": "E3", "chart_type": "bar", "title": "Sales by region", "description": "d"})]),
-                  lambda: reply("", [("submit_findings", {"summary": "x", "kpis": [], "insights": [{"text": "Sales are 123456789", "evidence_ids": ["E3"], "claimed_numbers": [123456789]}], "recommendations": []})]),
+                  lambda: reply("", [("create_chart", {"evidence_id": "E4", "chart_type": "bar", "title": "Sales by region", "description": "d"})]),
+                  lambda: reply("", [("submit_findings", {"summary": "x", "kpis": [], "insights": [{"text": "Sales are 123456789", "evidence_ids": ["E4"], "claimed_numbers": [123456789]}], "recommendations": []})]),
                   lambda: reply("", [good_findings()]),      # accepted -> critic says revise
                   lambda: reply("", [good_findings()]),      # accepted -> critic approves
                   lambda: reply("Analysis complete.")]
@@ -73,6 +79,7 @@ def test_agent_flow():
     assert all(a["approved_by"] in ("user", "user(modified)") for a in s.audit if a.get("op") in SENSITIVE_OPS)
     r = agent.run(s, "Total?", mode="chat"); assert r["verification"]["ok"] is False
     rep = narrator.build_report(s, "EN"); assert st["n"] == 2 and not rep["warnings"], rep
+    assert "[{" not in rep["recommendations_section"] and rep["recommendations_section"].startswith("1. Focus:"), rep["recommendations_section"]
     print("flow/guards/critic/narrator OK")
 
 def test_guards():
@@ -95,7 +102,8 @@ def test_guards():
 
 def test_llm_fallback():
     import openai
-    from agent import config
+    try: from app.agent import config
+    except ImportError: from agent import config
     calls = []
     class Msg:
         def __init__(s, c): s.content = c; s.tool_calls = None
@@ -116,7 +124,8 @@ def test_llm_fallback():
 
 def test_quota_and_signatures():
     import openai
-    from agent import config
+    try: from app.agent import config
+    except ImportError: from agent import config
     calls = []
     class Msg:
         def __init__(s, c): s.content = c; s.tool_calls = None
@@ -141,5 +150,30 @@ def test_quota_and_signatures():
     calls.clear(); l.chat("analyst", hist); assert calls == ["gemini"], "exhausted model must be skipped during cooldown"
     print("quota cooldown + gemini signatures OK")
 
+def test_mixed_dates_and_lossless_safe_ops():
+    raw = pd.Series(["2025-03-04", "25/03/2025", "03/04/2025", "09-27-2025", "03-04-2025", "Dec 15, 2025"])
+    out, info = tools._parse_dates_robust(raw)
+    assert info["date_conventions"] == {"/": "DMY", "-": "MDY"}, info
+    assert [d.strftime("%Y-%m-%d") for d in out] == ["2025-03-04", "2025-03-25", "2025-04-03", "2025-09-27", "2025-03-04", "2025-12-15"], list(out)
+    assert info["ambiguous_resolved"] == 2 and out.isna().sum() == 0
+    df = pd.DataFrame({"d": ["2025-01-02"] + ["garbage"] * 20, "r": [" A "] * 21}); s = new_session(df, "x")
+    try: tools.propose_cleaning(s, "parse_dates", {"column": "d"}, "t"); raise AssertionError("lossy conversion must be refused")
+    except ValueError as e: assert "Refused" in str(e)
+    r = tools.propose_cleaning(s, "strip_whitespace", {}, "t"); assert r["affected"] == 21, r
+    print("mixed dates + lossless safe-ops OK")
+
+def test_offline_mode():
+    rng = np.random.default_rng(1); n = 400
+    df = pd.DataFrame({"Order Date": pd.date_range("2023-01-01", periods=n, freq="3D").astype(str), "Region": rng.choice(list("ABCD"), n),
+                       "Sales": rng.gamma(3, 100, n).round(2), "Profit": rng.normal(30, 40, n).round(2)})
+    df.loc[5:14, "Profit"] = np.nan; df = pd.concat([df, df.head(15)], ignore_index=True); orig = df.copy()
+    s = new_session(df, "off.csv"); r = offline.run_offline(s, "sales overview")
+    assert r["status"] == "needs_approval" and len(s.work) == len(df), "sensitive ops must wait for approval even offline"
+    r = offline.resume_offline(s, {p["id"]: True for p in r["pending"]})
+    assert r["status"] == "done" and s.findings["mode"] == "offline", r
+    assert len(s.charts) >= 3 and len(s.findings["insights"]) >= 3 and s.original.equals(orig)
+    assert all(a["approved_by"].startswith(("user", "auto")) for a in s.audit)
+    print("offline mode OK:", len(s.charts), "charts,", len(s.findings["insights"]), "insights")
+
 if __name__ == "__main__":
-    test_guards(); test_llm_fallback(); test_quota_and_signatures(); test_agent_flow(); print("ALL PASSED")
+    test_guards(); test_llm_fallback(); test_quota_and_signatures(); test_mixed_dates_and_lossless_safe_ops(); test_offline_mode(); test_agent_flow(); print("ALL PASSED")

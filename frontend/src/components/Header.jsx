@@ -1,31 +1,28 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Globe, LogIn, LogOut, History, Sparkles, X, FileText } from 'lucide-react';
+import { Globe, LogIn, LogOut, History, Sparkles, X, FileText, Trash2, Info, Loader2 } from 'lucide-react';
+import { deleteSession, errMsg, getHistory, guestInfo } from './api';
+import { clearIdentity, getLang, getUserName, isRegistered } from './auth';
 
 export default function Header() {
     const navigate = useNavigate();
 
-    const [isAuthenticated, setIsAuthenticated] = useState(
-        localStorage.getItem('basrar_auth') === 'true'
-    );
-    const userName = localStorage.getItem('basrar_user_name') || 'Shadw';
-    const lang = localStorage.getItem('basrar_lang') || 'EN';
+    // Real identity (see auth.js): a registered user, or a guest with a limited server-side session. No local "fake login" flag.
+    const isAuthenticated = isRegistered();
+    const userName = getUserName();
+    const lang = getLang();
 
-    // حالة ظهور نافذة السجل (History Modal)
+    // History window (server-side: registered users only; guests intentionally have no saved history)
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [historyItems, setHistoryItems] = useState([]);
+    const [historyState, setHistoryState] = useState('idle');        // idle | loading | error
+    const [historyError, setHistoryError] = useState(null);
+    const [retentionDays, setRetentionDays] = useState(null);
+    const [confirmId, setConfirmId] = useState(null);
 
     const handleLoginToggle = () => {
-        if (isAuthenticated) {
-            localStorage.removeItem('basrar_auth');
-            setIsAuthenticated(false);
-            navigate('/');
-        } else {
-            localStorage.setItem('basrar_auth', 'true');
-            localStorage.setItem('basrar_user_name', 'Shadw');
-            setIsAuthenticated(true);
-            navigate('/upload');
-        }
+        clearIdentity();            // signs a user out, or ends the guest session so the visitor can sign in / register
+        navigate('/');
     };
 
     const handleLanguageToggle = () => {
@@ -34,10 +31,22 @@ export default function Header() {
         window.location.reload();
     };
 
-    const openHistoryModal = () => {
-        const savedHistory = JSON.parse(localStorage.getItem('basrar_history') || '[]');
-        setHistoryItems(savedHistory);
-        setIsHistoryOpen(true);
+    const openHistoryModal = async () => {
+        setIsHistoryOpen(true); setHistoryState('loading'); setHistoryError(null); setConfirmId(null);
+        guestInfo().then((g) => setRetentionDays(g.user_retention_days)).catch(() => { });
+        try { setHistoryItems(await getHistory()); setHistoryState('idle'); }
+        catch (e) { setHistoryState('error'); setHistoryError(errMsg(e)); }
+    };
+
+    const openAnalysis = (sid) => {
+        localStorage.setItem('basrar_session', sid);
+        setIsHistoryOpen(false);
+        navigate('/dashboard', { state: { sid } });       // reopening shows the saved analysis; it never starts a new one
+    };
+
+    const removeAnalysis = async (sid) => {
+        try { await deleteSession(sid); setHistoryItems((xs) => xs.filter((x) => x.session_id !== sid)); setConfirmId(null); if (localStorage.getItem('basrar_session') === sid) localStorage.removeItem('basrar_session'); }
+        catch (e) { setHistoryError(errMsg(e)); }
     };
 
     const t = {
@@ -50,7 +59,8 @@ export default function Header() {
             signIn: "Sign In / Register",
             historyTitle: "Analysis History",
             noHistory: "No previous analyses found. Upload a dataset to begin!",
-            close: "Close"
+            close: "Close", loading: "Loading your analyses...", retry: "Try again", del: "Delete", confirmDel: "Delete permanently?", yes: "Delete", no: "Cancel",
+            retention: (d) => `Analyses are kept for ${d ?? 90} days and you can delete any of them at any time.`, offline: "Rule-based", ai: "AI", noResults: "No results yet"
         },
         AR: {
             greetingUser: `أهلاً بك، ${userName}`,
@@ -61,7 +71,8 @@ export default function Header() {
             signIn: "تسجيل الدخول / التسجيل",
             historyTitle: "سجل التحليلات السابقة",
             noHistory: "لا توجد تحليلات سابقة. قم برفع مجموعة بيانات للبدء!",
-            close: "إغلاق"
+            close: "إغلاق", loading: "جارٍ تحميل تحليلاتك...", retry: "إعادة المحاولة", del: "حذف", confirmDel: "حذف نهائي؟", yes: "حذف", no: "إلغاء",
+            retention: (d) => `تُحفظ التحليلات ${d ?? 90} يومًا ويمكنك حذف أي تحليل في أي وقت.`, offline: "قائم على القواعد", ai: "ذكاء اصطناعي", noResults: "لا نتائج بعد"
         }
     };
 
@@ -71,8 +82,10 @@ export default function Header() {
         <>
             <header style={{
                 width: '100%',
-                padding: '16px 40px',
+                padding: '12px clamp(12px, 4vw, 40px)',
                 display: 'flex',
+                flexWrap: 'wrap',
+                gap: '10px',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 backgroundColor: '#EAE2D6',
@@ -91,7 +104,7 @@ export default function Header() {
                     </span>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
                     <div
                         style={{ cursor: 'pointer', textAlign: lang === 'AR' ? 'left' : 'right' }}
                         onClick={() => navigate('/upload')}
@@ -226,37 +239,50 @@ export default function Header() {
                             </button>
                         </div>
 
-                        {historyItems.length === 0 ? (
+                        <p style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', fontSize: '12px', color: '#94A3B8', margin: '0 0 14px', lineHeight: 1.6 }}>
+                            <Info style={{ width: '14px', height: '14px', flexShrink: 0, marginTop: '2px', color: '#38BDF8' }} />{currentText.retention(retentionDays)}
+                        </p>
+                        {historyState === 'loading' ? (
+                            <p style={{ textAlign: 'center', color: '#94A3B8', padding: '30px 0', fontSize: '14px' }}><Loader2 style={{ width: '16px', height: '16px', verticalAlign: 'middle' }} /> {currentText.loading}</p>
+                        ) : historyState === 'error' ? (
+                            <div style={{ textAlign: 'center', padding: '20px 0' }}>
+                                <p role="alert" style={{ color: '#F87171', fontSize: '13px' }}>{historyError}</p>
+                                <button onClick={openHistoryModal} style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #334155', background: 'transparent', color: '#CBD5E1', cursor: 'pointer' }}>{currentText.retry}</button>
+                            </div>
+                        ) : historyItems.length === 0 ? (
                             <p style={{ textAlign: 'center', color: '#94A3B8', padding: '30px 0', fontSize: '14px' }}>
                                 {currentText.noHistory}
                             </p>
                         ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                                 {historyItems.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        onClick={() => {
-                                            setIsHistoryOpen(false);
-                                            navigate('/dashboard');
-                                        }}
-                                        style={{
-                                            backgroundColor: '#1E293B',
-                                            padding: '16px',
-                                            borderRadius: '12px',
-                                            border: '1px solid #334155',
-                                            cursor: 'pointer',
-                                            transition: 'all 0.2s'
-                                        }}
-                                    >
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                            <span style={{ fontSize: '14px', fontWeight: '700', color: '#E2E8F0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                <FileText style={{ width: '15px', height: '15px', color: '#10B981' }} /> {item.title}
-                                            </span>
-                                            <span style={{ fontSize: '11px', color: '#94A3B8' }}>{item.date}</span>
+                                    <div key={item.session_id}
+                                        style={{ backgroundColor: '#1E293B', padding: '16px', borderRadius: '12px', border: '1px solid #334155', transition: 'all 0.2s' }}>
+                                        <div role="button" tabIndex={0} onClick={() => openAnalysis(item.session_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openAnalysis(item.session_id); }} style={{ cursor: 'pointer' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
+                                                <span style={{ fontSize: '14px', fontWeight: '700', color: '#E2E8F0', display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                                    <FileText style={{ width: '15px', height: '15px', color: '#10B981', flexShrink: 0 }} /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.filename}</span>
+                                                </span>
+                                                <span style={{ fontSize: '11px', color: '#94A3B8', whiteSpace: 'nowrap' }}>{item.created ? new Date(item.created * 1000).toLocaleDateString(lang === 'AR' ? 'ar' : 'en') : ''}</span>
+                                            </div>
+                                            <p style={{ fontSize: '12px', color: '#94A3B8', margin: 0, lineHeight: 1.6 }}>
+                                                {item.has_results ? (item.summary || '') : currentText.noResults}
+                                            </p>
                                         </div>
-                                        <p style={{ fontSize: '12px', color: '#94A3B8', margin: 0 }}>
-                                            <strong style={{ color: '#CBD5E1' }}>{lang === 'AR' ? 'الهدف:' : 'Goal:'}</strong> {item.goal}
-                                        </p>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px', gap: '8px' }}>
+                                            <span style={{ fontSize: '11px', color: '#94A3B8' }}>{item.has_results ? (item.mode === 'offline' ? currentText.offline : currentText.ai) : ''}{item.rows ? ` · ${item.rows.toLocaleString()} ${lang === 'AR' ? 'صف' : 'rows'}` : ''}</span>
+                                            {confirmId === item.session_id ? (
+                                                <span style={{ display: 'flex', gap: '6px', alignItems: 'center', fontSize: '12px', color: '#FCA5A5' }}>
+                                                    {currentText.confirmDel}
+                                                    <button onClick={() => removeAnalysis(item.session_id)} style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', backgroundColor: '#991B1B', color: '#FFF', cursor: 'pointer', fontSize: '12px' }}>{currentText.yes}</button>
+                                                    <button onClick={() => setConfirmId(null)} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #334155', backgroundColor: 'transparent', color: '#CBD5E1', cursor: 'pointer', fontSize: '12px' }}>{currentText.no}</button>
+                                                </span>
+                                            ) : (
+                                                <button onClick={() => setConfirmId(item.session_id)} aria-label={`${currentText.del} ${item.filename}`} style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #334155', backgroundColor: 'transparent', color: '#94A3B8', cursor: 'pointer', fontSize: '12px' }}>
+                                                    <Trash2 style={{ width: '12px', height: '12px' }} /> {currentText.del}
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 ))}
                             </div>

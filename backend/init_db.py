@@ -1,12 +1,11 @@
-from app.core.database import engine, Base
-from app.models.user import User
-from app.models.dataset import Dataset
+from app.core.database import init_schema, get_engine
+
 
 def init_db():
-    print("Creating database tables in SQL Server...")
-    # This will create tables for all models that inherit from Base
-    Base.metadata.create_all(bind=engine)
-    print("Tables created successfully!")
+    print(f"Creating missing tables on {get_engine().url.render_as_string(hide_password=True)} ...")
+    init_schema()   # creates tables for all models; existing tables are never altered
+    print("Tables ready.")
+
 
 if __name__ == "__main__":
     init_db()

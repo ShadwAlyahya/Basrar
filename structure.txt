@@ -1,0 +1,95 @@
+﻿├── agent
+├── analytics
+├── backend
+│   ├── app
+│   │   ├── agent
+│   │   │   ├── agent.py
+│   │   │   ├── config.py
+│   │   │   ├── critic.py
+│   │   │   ├── guard.py
+│   │   │   ├── llm.py
+│   │   │   ├── narrator.py
+│   │   │   ├── offline.py
+│   │   │   ├── router.py
+│   │   │   ├── state.py
+│   │   │   ├── tools.py
+│   │   │   └── __init__.py
+│   │   ├── analytics
+│   │   │   ├── profiling.py
+│   │   │   └── tools.py
+│   │   ├── api
+│   │   │   ├── auth.py
+│   │   │   └── datasets.py
+│   │   ├── core
+│   │   │   ├── database.py
+│   │   │   └── security.py
+│   │   ├── eval
+│   │   │   ├── data
+│   │   │   │   ├── results.json
+│   │   │   │   ├── t1_dupes_negative_profit.csv
+│   │   │   │   ├── t1_dupes_negative_profit.json
+│   │   │   │   ├── t2_text_formats.csv
+│   │   │   │   ├── t2_text_formats.json
+│   │   │   │   ├── t3_high_missing.csv
+│   │   │   │   ├── t3_high_missing.json
+│   │   │   │   ├── t4_seasonal_peak.csv
+│   │   │   │   ├── t4_seasonal_peak.json
+│   │   │   │   ├── t5_outlier_typos.csv
+│   │   │   │   └── t5_outlier_typos.json
+│   │   │   ├── make_traps.py
+│   │   │   └── run_eval.py
+│   │   ├── models
+│   │   │   ├── dataset.py
+│   │   │   └── user.py
+│   │   ├── schemas
+│   │   │   ├── dataset.py
+│   │   │   └── user.py
+│   │   ├── services
+│   │   ├── tests
+│   │   │   └── test_flow_mock.py
+│   │   └── main.py
+│   ├── uploaded_files
+│   ├── .env
+│   ├── init_db.py
+│   ├── NewFile
+│   └── requirements.txt
+├── datasets
+├── docs
+├── frontend
+│   ├── public
+│   │   ├── favicon.svg
+│   │   └── icons.svg
+│   ├── src
+│   │   ├── assets
+│   │   │   ├── fonts
+│   │   │   │   └── VIPArabicTypo.woff2
+│   │   │   ├── hero.png
+│   │   │   ├── react.svg
+│   │   │   └── vite.svg
+│   │   ├── components
+│   │   │   ├── AgentUI.jsx
+│   │   │   ├── api.js
+│   │   │   ├── Dashboard.jsx
+│   │   │   ├── Header.jsx
+│   │   │   ├── i18n.js
+│   │   │   ├── Login.jsx
+│   │   │   ├── uiShared.js
+│   │   │   └── Upload.jsx
+│   │   ├── App.css
+│   │   ├── App.jsx
+│   │   ├── basrar-logo.jpg
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── .gitignore
+│   ├── eslint.config.js
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── README.md
+│   └── vite.config.js
+├── reports
+├── .gitignore
+├── LICENSE
+├── project-structure.txt
+├── README.md
+└── structure.txt

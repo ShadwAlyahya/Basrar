@@ -1,0 +1,37 @@
+﻿Ticket_ID,Created_Date,Customer_Segment,Issue_Type,Priority,Resolution_Days,Customer_Comment
+TKT-30001,2026-10-01,Individual,Delivery,Low,7,The order is delayed and no update was provided.
+TKT-30002,2026-10-02,Business,Delivery,High,11,The delivery arrived earlier than expected.
+TKT-30003,2026-10-03,Business,Login,Medium,6,The order is delayed and no update was provided.
+TKT-30004,2026-10-04,Student,Payment,Low,0,The order is delayed and no update was provided.
+TKT-30005,2026-10-05,Student,Delivery,Low,3,I was charged twice and need a refund.
+TKT-30006,2026-10-06,Student,Delivery,Medium,11,Payment failed although money was deducted.
+TKT-30007,2026-10-07,Individual,Payment,Medium,6,Support was helpful but the response was slow.
+TKT-30008,2026-10-08,Individual,Refund,Medium,11,I cannot log in to my account.
+TKT-30009,2026-10-09,Student,Login,High,6,The order is delayed and no update was provided.
+TKT-30010,2026-10-10,Individual,Payment,Medium,0,Support was helpful but the response was slow.
+TKT-30011,2026-10-11,Student,Refund,Low,10,Support was helpful but the response was slow.
+TKT-30012,2026-10-12,Individual,Delivery,Medium,9,The product quality is excellent.
+TKT-30013,2026-10-13,Individual,Delivery,Medium,8,The item arrived damaged.
+TKT-30014,2026-10-14,Individual,Delivery,Low,11,The item arrived damaged.
+TKT-30015,2026-10-15,Individual,Login,Low,2,I was charged twice and need a refund.
+TKT-30016,2026-10-16,Individual,Product Quality,Medium,10,The order is delayed and no update was provided.
+TKT-30017,2026-10-17,Business,Login,Medium,2,The delivery arrived earlier than expected.
+TKT-30018,2026-10-18,Business,Delivery,Low,11,The product quality is excellent.
+TKT-30019,2026-10-19,Business,Delivery,Medium,2,The item arrived damaged.
+TKT-30020,2026-10-20,Individual,Login,Medium,6,I was charged twice and need a refund.
+TKT-30021,2026-10-21,Individual,Delivery,Medium,9,I cannot log in to my account.
+TKT-30022,2026-10-22,Student,Delivery,Medium,0,I was charged twice and need a refund.
+TKT-30023,2026-10-23,Individual,Product Quality,High,0,The order is delayed and no update was provided.
+TKT-30024,2026-10-24,Student,Refund,Medium,10,I cannot log in to my account.
+TKT-30025,2026-10-25,Individual,Payment,Low,0,Support was helpful but the response was slow.
+TKT-30026,2026-10-26,Student,Product Quality,Medium,7,The item arrived damaged.
+TKT-30027,2026-10-27,Individual,Refund,Medium,11,Support was helpful but the response was slow.
+TKT-30028,2026-10-28,Business,Product Quality,Low,7,The order is delayed and no update was provided.
+TKT-30029,2026-10-29,Business,Payment,Low,5,The delivery arrived earlier than expected.
+TKT-30030,2026-10-30,Individual,Delivery,Low,5,I was charged twice and need a refund.
+TKT-30031,2026-10-31,Student,Product Quality,Medium,7,The item arrived damaged.
+TKT-30032,2026-11-01,Student,Login,Medium,6,Payment failed although money was deducted.
+TKT-30033,2026-11-02,Student,Refund,Low,6,The order is delayed and no update was provided.
+TKT-30034,2026-11-03,Business,Login,High,1,I cannot log in to my account.
+TKT-30035,2026-11-04,Business,Delivery,High,7,I was charged twice and need a refund.
+TKT-30036,2026-11-05,Individual,Delivery,Low,8,Payment failed although money was deducted.

@@ -1,0 +1,11 @@
+﻿Record_ID,Department,Monthly_Spend,Status,Start_Date
+1,Sales,1200.0,Active,2026-01-05
+2,Sales,,Active,2026-01-12
+3,IT,850.0,Active,2026-02-01
+4,,900.0,Active,bad-date
+5,HR,,Active,2026-02-17
+6,IT,870.0,Active,2026-03-03
+7,HR,910.0,Active,2026-03-10
+8,,880.0,Active,2026-03-21
+9,Sales,1250.0,Active,2026-04-01
+10,IT,860.0,Active,2026-04-08
